@@ -169,6 +169,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="comma-separated history source names (default: all available). See `sources`.",
     )
+    p.add_argument("--output", default=None, help="output file path (default: stdout)")
+    p.add_argument(
+        "--append",
+        action="store_true",
+        help="append to --output (NDJSON only) instead of replacing it",
+    )
     p.add_argument("--no-cache", action="store_true", help="disable the response cache")
     p.add_argument(
         "--json", action="store_true", help="pretty JSON result envelope instead of JSONL"
@@ -294,6 +300,18 @@ def _envelope(results: list) -> dict:
     }
 
 
+def _history_envelope(results: list) -> dict:
+    """A self-describing pretty envelope for one or more history results."""
+    from ticker_news_signals.export import SCHEMA_VERSION
+    from ticker_news_signals.utils import now_utc
+
+    return {
+        "schema": SCHEMA_VERSION,
+        "exported_at": now_utc().isoformat(),
+        "history": [r.to_dict() for r in results],
+    }
+
+
 def _records(results: list, *, extended: bool, social: bool = False) -> list[dict]:
     """Flatten results into NDJSON records.
 
@@ -326,7 +344,8 @@ def _parse_iso(value: str):
 
 
 def cmd_history(args: argparse.Namespace) -> None:
-    from datetime import UTC, datetime
+    if args.append and args.json:
+        raise ValueError("--append is not supported with --json; --json writes a single envelope")
 
     from ticker_news_signals.history import HISTORY_PROVIDERS, fetch_history
     from ticker_news_signals.providers import get as get_provider
@@ -367,21 +386,21 @@ def cmd_history(args: argparse.Namespace) -> None:
             print(f"# {result.ticker}", file=sys.stderr)
             print(quality_block(result), file=sys.stderr)
 
+    if args.output:
+        from ticker_news_signals.export import write_json, write_jsonl
+
+        if args.json:
+            path = write_json(_history_envelope(results), args.output)
+        else:
+            records = [vector.to_dict() for result in results for vector in result.vectors]
+            path = write_jsonl(args.output, records, append=args.append)
+        print(f"history -> {path}")
+        return
+
     if args.report:
         print("\n\n".join(render_history_report(result) for result in results))
     elif args.json:
-        from datetime import UTC, datetime
-
-        from ticker_news_signals.export import SCHEMA_VERSION
-
-        _emit_json(
-            {
-                "schema": SCHEMA_VERSION,
-                "exported_at": datetime.now(UTC).isoformat(),
-                "history": [r.to_dict() for r in results],
-            },
-            pretty=True,
-        )
+        _emit_json(_history_envelope(results), pretty=True)
     else:
         # canonical NDJSON: one vector per line (same schema as `pull`)
         for result in results:
