@@ -195,6 +195,7 @@ ticker-news-signals pull --ticker ETH --sources gtrends        # opt-in; needs T
 ticker-news-signals pull --ticker ETH --show-errors        # quality block on stderr
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07  # archived/EOD vectors
 ticker-news-signals history --ticker BTC --granularity hour --from 2026-01-08 --to 2026-01-09 --json
+ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --output history.jsonl --append
 ticker-news-signals sources                                # providers + availability + rpm
 ticker-news-signals cache stats                            # disk-cache size / bounds (prune, clear, vacuum)
 ticker-news-signals version
@@ -213,7 +214,9 @@ captured copies of the configured RSS feeds (the Wayback Machine): `CDX`
 lists the captures, the nearest one per bucket is replayed with `id_`, and the
 archived feed bytes go through the same RSS parser and scoring as a live pull.
 No API key; the entanglement with the live pipeline is deliberate — same
-providers, same reconciliation, same sentiment backends.
+providers, same reconciliation, same sentiment backends. `--output` writes the
+reconstructed vectors as NDJSON (or the full envelope with `--json`), and
+`--append` grows an existing file instead of replacing it.
 
 ```console
 $ ticker-news-signals history --ticker ETH --granularity day --from 2026-01-01 --to 2026-01-03 --report

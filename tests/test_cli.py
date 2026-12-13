@@ -6,6 +6,7 @@ Commands that would hit the network (``pull``) are only exercised structurally
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 import ticker_news_signals.cli as cli
@@ -115,6 +116,99 @@ class TestPullWithoutNetwork:
         captured = capsys.readouterr()
         assert exit_code == 0
         assert captured.out == ""
+
+
+class TestHistoryOutput:
+    def _result(self):
+        from ticker_news_signals.models import HistoryResult, SignalVector
+
+        return HistoryResult(
+            ticker="ETH_USD",
+            query="ETH",
+            granularity="day",
+            start=datetime(2026, 1, 1, tzinfo=UTC),
+            end=datetime(2026, 1, 2, tzinfo=UTC),
+            vectors=(
+                SignalVector(
+                    ticker="ETH_USD",
+                    timestamp="2026-01-01T00:00:00Z",
+                    sentiment_score=0.25,
+                    article_count=2,
+                ),
+            ),
+            generated_at=datetime(2026, 1, 3, tzinfo=UTC),
+            resolved_symbol="ETH",
+            resolved_name="Ethereum",
+        )
+
+    def test_output_and_append_flags_parse(self) -> None:
+        args = _build_parser().parse_args(
+            [
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--output",
+                "history.jsonl",
+                "--append",
+            ]
+        )
+        assert args.output == "history.jsonl"
+        assert args.append is True
+
+    def test_output_writes_canonical_ndjson(self, monkeypatch, tmp_path, capsys) -> None:
+        result = self._result()
+        monkeypatch.setattr("ticker_news_signals.history.fetch_history", lambda *a, **k: result)
+        path = tmp_path / "history.jsonl"
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--output",
+                str(path),
+            ]
+        )
+
+        assert exit_code == 0
+        assert f"history -> {path}" in capsys.readouterr().out
+        records = [json.loads(line) for line in path.read_text().splitlines()]
+        assert records == [result.vectors[0].to_dict()]
+
+    def test_json_output_writes_history_envelope(self, monkeypatch, tmp_path) -> None:
+        result = self._result()
+        monkeypatch.setattr("ticker_news_signals.history.fetch_history", lambda *a, **k: result)
+        path = tmp_path / "history.json"
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--json",
+                "--output",
+                str(path),
+            ]
+        )
+
+        assert exit_code == 0
+        payload = json.loads(path.read_text())
+        assert payload["history"][0]["ticker"] == "ETH_USD"
+        assert payload["schema"]
 
 
 class TestVersion:
