@@ -215,8 +215,9 @@ lists the captures, the nearest one per bucket is replayed with `id_`, and the
 archived feed bytes go through the same RSS parser and scoring as a live pull.
 No API key; the entanglement with the live pipeline is deliberate — same
 providers, same reconciliation, same sentiment backends. `--output` writes the
-reconstructed vectors as NDJSON (or the full envelope with `--json`), and
-`--append` grows an existing file instead of replacing it.
+reconstructed vectors as NDJSON, or the full envelope with `--json`. `--append`
+grows an existing NDJSON file instead of replacing it; it is rejected with
+`--json`, because a single envelope cannot be appended.
 
 ```console
 $ ticker-news-signals history --ticker ETH --granularity day --from 2026-01-01 --to 2026-01-03 --report

@@ -210,6 +210,30 @@ class TestHistoryOutput:
         assert payload["history"][0]["ticker"] == "ETH_USD"
         assert payload["schema"]
 
+    def test_append_with_json_is_rejected(self, tmp_path, capsys) -> None:
+        path = tmp_path / "history.json"
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--json",
+                "--output",
+                str(path),
+                "--append",
+            ]
+        )
+
+        assert exit_code == 1
+        assert "--append" in capsys.readouterr().err
+        assert not path.exists()
+
 
 class TestVersion:
     def test_version_prints(self, capsys) -> None:

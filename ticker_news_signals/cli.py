@@ -173,7 +173,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--append",
         action="store_true",
-        help="append to --output instead of replacing it",
+        help="append to --output (NDJSON only) instead of replacing it",
     )
     p.add_argument("--no-cache", action="store_true", help="disable the response cache")
     p.add_argument(
@@ -344,6 +344,9 @@ def _parse_iso(value: str):
 
 
 def cmd_history(args: argparse.Namespace) -> None:
+    if args.append and args.json:
+        raise ValueError("--append is not supported with --json; --json writes a single envelope")
+
     from ticker_news_signals.history import HISTORY_PROVIDERS, fetch_history
     from ticker_news_signals.providers import get as get_provider
     from ticker_news_signals.render import quality_block, render_history_report
