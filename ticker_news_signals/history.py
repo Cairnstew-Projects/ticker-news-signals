@@ -47,10 +47,19 @@ from .models import (
 from .pipeline import build_cache
 from .providers import NewsProvider, ProviderContext
 from .providers.wayback import WaybackProvider
+from .quality import dedupe_errors, dedupe_missing, dedupe_throttled
 from .reconcile import dedupe, sentiment_dispersion
 from .resolve import ResolvedTicker, resolve_ticker
 from .sentiment import score_batch
-from .utils import ensure_utc, floor_to_hour, iso_to_dt, isoformat_utc, now_utc
+from .utils import (
+    MAX_HISTORY_BUCKETS,
+    ensure_utc,
+    floor_to_hour,
+    iso_to_dt,
+    isoformat_utc,
+    now_utc,
+    unescape_text,
+)
 
 #: Default history source set. ``wayback`` reconstructs headlines from the
 #: Internet Archive's captured RSS feeds; it is the only keyless archived
@@ -71,39 +80,6 @@ def _as_dt(value) -> datetime | None:
     raise ValueError(f"cannot interpret history bound {value!r}")
 
 
-def _dedupe_errors(items: list[SourceErrorRecord]) -> list[SourceErrorRecord]:
-    seen: set[tuple[str, str, str]] = set()
-    out: list[SourceErrorRecord] = []
-    for item in items:
-        key = (item.source, item.capability, item.message)
-        if key not in seen:
-            seen.add(key)
-            out.append(item)
-    return out
-
-
-def _dedupe_throttled(items: list) -> list:
-    seen: set[tuple[str, str]] = set()
-    out = []
-    for item in items:
-        key = (item.source, item.capability)
-        if key not in seen:
-            seen.add(key)
-            out.append(item)
-    return out
-
-
-def _dedupe_missing(items: list[MissingField]) -> list[MissingField]:
-    seen: set[tuple[str, str]] = set()
-    out: list[MissingField] = []
-    for item in items:
-        key = (item.field, item.reason)
-        if key not in seen:
-            seen.add(key)
-            out.append(item)
-    return out
-
-
 def _bucket_start(moment: datetime, granularity: str) -> datetime:
     """Floor *moment* onto its history bucket (hour or day), UTC."""
     moment = moment.astimezone(UTC)
@@ -116,10 +92,18 @@ def _bucket_start(moment: datetime, granularity: str) -> datetime:
 
 def _bucket_times(start: datetime, end: datetime, granularity: str) -> list[datetime]:
     """The canonical ordered bucket starts inside [start, end]."""
-    out: list[datetime] = []
     moment = _bucket_start(start, granularity)
     stop = _bucket_start(end, granularity)
     step = timedelta(hours=1) if granularity == "hour" else timedelta(days=1)
+    if stop < moment:
+        return []
+    total = int((stop - moment) / step) + 1
+    if total > MAX_HISTORY_BUCKETS:
+        raise ValueError(
+            f"history window spans {total} {granularity} buckets; "
+            f"the limit is {MAX_HISTORY_BUCKETS}"
+        )
+    out: list[datetime] = []
     while moment <= stop:
         if moment >= start and moment <= end:
             out.append(moment)
@@ -149,6 +133,12 @@ class HistoryRunner:
         now_val = _as_dt(now) if now is not None else now_utc()
         assert now_val is not None  # _as_dt(None) unreachable above
         started = ensure_utc(now_val)
+
+        _bucket_start(started, request.granularity)  # validate granularity up front
+        if request.start is not None and request.end is not None:
+            if request.start > request.end:
+                raise ValueError("history start must be <= end")
+            _bucket_times(request.start, request.end, request.granularity)  # bound the window
 
         cache = build_cache(config)
         http = HttpClient(config=config)
@@ -240,10 +230,10 @@ class HistoryRunner:
 
         quality = DataQuality(
             provenance=provenance,
-            errors=tuple(_dedupe_errors(errors)),
-            rate_limited=tuple(_dedupe_throttled(throttled)),
+            errors=dedupe_errors(errors),
+            rate_limited=dedupe_throttled(throttled),
             skipped=tuple(skipped),
-            missing=tuple(_dedupe_missing(missing)),
+            missing=dedupe_missing(missing),
             sources_used=tuple(sorted({a.source for a in raw_articles})),
             duplicates_removed=dedup.duplicates_removed,
             articles_fetched=len(raw_articles),
@@ -296,7 +286,7 @@ class HistoryRunner:
             if not items:
                 continue
             scores = score_batch(
-                (_headline(a) for a in items), backend=self._config.sentiment_backend
+                (unescape_text(a.title) for a in items), backend=self._config.sentiment_backend
             )
             count = len(items)
             sources = sorted({a.source for a in items})
@@ -313,7 +303,7 @@ class HistoryRunner:
                     source_count=len(sources),
                     sentiment_std=round(sentiment_dispersion(scores), 4),
                     sources=tuple(sources),
-                    top_headlines=tuple(_headline(a) for a, _s in ranked[:3]),
+                    top_headlines=tuple(unescape_text(a.title) for a, _s in ranked[:3]),
                 )
             )
         return vectors
@@ -463,12 +453,6 @@ def fetch_history(
     return HistoryRunner(config, providers=providers).fetch(
         ticker, granularity=granularity, start=start, end=end, now=now
     )
-
-
-def _headline(article: NewsArticle) -> str:
-    import html
-
-    return html.unescape(article.title).strip()
 
 
 __all__ = [

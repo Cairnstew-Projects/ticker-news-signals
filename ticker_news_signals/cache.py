@@ -15,9 +15,7 @@ The cache exists purely so repeated runs do not re-hit public feeds.
 
 from __future__ import annotations
 
-import base64
 import json
-import pickle
 import sqlite3
 import threading
 import time
@@ -121,25 +119,25 @@ def _now_ms() -> float:
 
 
 def _encode(value: Any) -> tuple[str, str]:
-    """Canonical JSON for git-friendly, deterministic bytes."""
+    """Canonical JSON for git-friendly, deterministic bytes.
+
+    The cache is a git-trackable file, so it must never deserialize executable
+    payloads. Only JSON is written; a value that cannot be represented as JSON
+    is rejected instead of being silently pickled.
+    """
     try:
         return (
             json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=True),
             "json",
         )
-    except (TypeError, ValueError):
-        blob = base64.b64encode(pickle.dumps(value, protocol=pickle.HIGHEST_PROTOCOL)).decode(
-            "ascii"
-        )
-        return blob, "pickle"
+    except (TypeError, ValueError) as exc:
+        raise TypeError("SQLiteCache only stores JSON-serialisable values") from exc
 
 
 def _decode(payload: str, fmt: str) -> Any:
-    if fmt == "json":
-        return json.loads(payload)
-    # Pickle payloads are only created by this process from trusted in-process
-    # values; never point the cache at a file you do not control.
-    return pickle.loads(base64.b64decode(payload.encode("ascii")))
+    if fmt != "json":
+        raise ValueError(f"unsupported cache payload format {fmt!r}")
+    return json.loads(payload)
 
 
 class SQLiteCache:
@@ -148,8 +146,9 @@ class SQLiteCache:
     Layout (single ``entries`` table, no sidecar files):
 
     * ``key``            TEXT PRIMARY KEY — source-assigned, e.g. ``rss:coindesk``.
-    * ``payload``        TEXT — canonical JSON (or base64 pickle in the fallback).
-    * ``payload_format`` TEXT — ``json`` or ``pickle``.
+    * ``payload``        TEXT — canonical JSON.
+    * ``payload_format`` TEXT — always ``json``; unknown formats are evicted as
+      misses instead of being deserialized.
     * ``ttl``            REAL — seconds. Negative means **never expire**, zero
       expires immediately, positive expires ``ttl`` seconds after write.
     * ``stored_ms`` / ``last_used_ms`` — wall-clock millis; ``last_used_ms`` feeds LRU.
@@ -201,7 +200,14 @@ class SQLiteCache:
                 return None
             self._conn.execute("UPDATE entries SET last_used_ms = ? WHERE key = ?", (now, key))
             self._conn.commit()
-            return _decode(row["payload"], row["payload_format"])
+            try:
+                return _decode(row["payload"], row["payload_format"])
+            except (TypeError, ValueError):
+                # Corrupt or unsupported payload (including legacy pickle rows):
+                # treat it as a miss and evict it rather than executing/loading it.
+                self._conn.execute("DELETE FROM entries WHERE key = ?", (key,))
+                self._conn.commit()
+                return None
 
     def set(self, key: str, value: Any, ttl: float) -> None:
         payload, fmt = _encode(value)

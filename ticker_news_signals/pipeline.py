@@ -20,7 +20,6 @@ All network access goes through providers, so tests can substitute fakes.
 from __future__ import annotations
 
 import contextlib
-import html
 from collections import defaultdict
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -47,6 +46,7 @@ from .models import (
     SourceErrorRecord,
 )
 from .providers import GNewsProvider, NewsProvider, ProviderContext, registry, select
+from .quality import dedupe_errors, dedupe_missing, dedupe_throttled
 from .reconcile import DedupeResult, dedupe, sentiment_dispersion
 from .resolve import ResolvedTicker, resolve_ticker
 from .sentiment import score_batch_detail
@@ -59,6 +59,7 @@ from .utils import (
     normalize_ticker,
     now_utc,
     period_for_hours,
+    unescape_text,
 )
 
 #: Default age within which a headline marks its hour as novel. Kept as a module
@@ -135,11 +136,6 @@ def collect_articles(
     return articles
 
 
-def _headline(article: NewsArticle) -> str:
-    """The scored text for an article: title, HTML-entities unescaped."""
-    return html.unescape(article.title).strip()
-
-
 def _is_novel(items: list[NewsArticle], now: datetime, window: timedelta) -> bool:
     """True when *items* contain an article newer than the novelty window."""
     for article in items:
@@ -147,39 +143,6 @@ def _is_novel(items: list[NewsArticle], now: datetime, window: timedelta) -> boo
         if now - published <= window:
             return True
     return False
-
-
-def _dedupe_errors(items: list[SourceErrorRecord]) -> tuple[SourceErrorRecord, ...]:
-    seen: set[tuple[str, str, str]] = set()
-    out: list[SourceErrorRecord] = []
-    for item in items:
-        key = (item.source, item.capability, item.message)
-        if key not in seen:
-            seen.add(key)
-            out.append(item)
-    return tuple(out)
-
-
-def _dedupe_throttled(items: list[RateLimitInfo]) -> tuple[RateLimitInfo, ...]:
-    seen: set[tuple[str, str]] = set()
-    out: list[RateLimitInfo] = []
-    for item in items:
-        key = (item.source, item.capability)
-        if key not in seen:
-            seen.add(key)
-            out.append(item)
-    return tuple(out)
-
-
-def _dedupe_missing(items: list[MissingField]) -> tuple[MissingField, ...]:
-    seen: set[tuple[str, str]] = set()
-    out: list[MissingField] = []
-    for item in items:
-        key = (item.field, item.reason)
-        if key not in seen:
-            seen.add(key)
-            out.append(item)
-    return tuple(out)
 
 
 # --------------------------------------------------------------------------- orchestrator
@@ -646,7 +609,7 @@ def _aggregate(
     for hour in sorted(buckets):
         items = buckets[hour]
         detailed = score_batch_detail(
-            (_headline(article) for article in items), backend=config.sentiment_backend
+            (unescape_text(article.title) for article in items), backend=config.sentiment_backend
         )
         samples = [sample for sample, _components in detailed]
         components = [components for _sample, components in detailed]
@@ -671,7 +634,7 @@ def _aggregate(
         ranked = sorted(
             zip(items, samples, strict=True), key=lambda pair: abs(pair[1]), reverse=True
         )
-        top = [_headline(article) for article, _score in ranked[:3]]
+        top = [unescape_text(article.title) for article, _score in ranked[:3]]
         vectors.append(
             SignalVector(
                 ticker=asset.symbol,
@@ -733,10 +696,10 @@ def _build_quality(
 
     return DataQuality(
         provenance=provenance,
-        errors=_dedupe_errors(errors),
-        rate_limited=_dedupe_throttled(throttled),
+        errors=dedupe_errors(errors),
+        rate_limited=dedupe_throttled(throttled),
         skipped=tuple(skipped),
-        missing=_dedupe_missing(missing),
+        missing=dedupe_missing(missing),
         sources_used=sources_used,
         duplicates_removed=duplicates_removed,
         articles_fetched=articles_fetched,
@@ -747,10 +710,10 @@ def _merge_quality(news: DataQuality, social: DataQuality) -> DataQuality:
     """Merge the news and social quality blocks without losing accountability."""
     return DataQuality(
         provenance={**news.provenance, **social.provenance},
-        errors=_dedupe_errors([*news.errors, *social.errors]),
-        rate_limited=_dedupe_throttled([*news.rate_limited, *social.rate_limited]),
+        errors=dedupe_errors([*news.errors, *social.errors]),
+        rate_limited=dedupe_throttled([*news.rate_limited, *social.rate_limited]),
         skipped=(*news.skipped, *social.skipped),
-        missing=_dedupe_missing([*news.missing, *social.missing]),
+        missing=dedupe_missing([*news.missing, *social.missing]),
         sources_used=tuple(sorted({*news.sources_used, *social.sources_used})),
         duplicates_removed=news.duplicates_removed + social.duplicates_removed,
         articles_fetched=news.articles_fetched + social.articles_fetched,
