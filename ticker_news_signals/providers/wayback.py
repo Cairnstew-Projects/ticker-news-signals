@@ -41,6 +41,7 @@ from ..capabilities import Capability
 from ..config import Config, FeedSpec
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
+from ..utils import MAX_HISTORY_BUCKETS
 from .base import NewsProvider
 
 #: CDX search endpoint (keyless). ``limit`` bound per query.
@@ -162,8 +163,13 @@ class WaybackProvider(NewsProvider):
         return articles
 
     def _bucket_times(self, start, end, interval: int) -> list[datetime]:
-        if start is None or end is None:
+        if start is None or end is None or end < start:
             return []
+        total = int((end - start) // timedelta(seconds=interval)) + 1
+        if total > MAX_HISTORY_BUCKETS:
+            raise ValueError(
+                f"archive window spans {total} buckets; the limit is {MAX_HISTORY_BUCKETS}"
+            )
         ordered = []
         moment = start
         while moment <= end:

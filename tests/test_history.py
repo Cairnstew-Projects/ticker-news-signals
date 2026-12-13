@@ -154,6 +154,28 @@ class TestHistoryCoverage:
 
 
 class TestHistoryRunner:
+    def test_rejects_reversed_window(self) -> None:
+        config = Config(cache_enabled=False)
+        with pytest.raises(ValueError, match="start must be <= end"):
+            fetch_history(
+                "ETH",
+                granularity="day",
+                start="2026-01-03",
+                end="2026-01-01",
+                config=config,
+            )
+
+    def test_rejects_oversized_window_before_fetching(self) -> None:
+        config = Config(cache_enabled=False)
+        with pytest.raises(ValueError, match="limit"):
+            fetch_history(
+                "ETH",
+                granularity="day",
+                start="1900-01-01",
+                end="2200-01-01",
+                config=config,
+            )
+
     @pytest.mark.respx()
     def test_fetch_history_builds_vectors_and_series(self, respx_mock) -> None:
         """End-to-end: CDX -> snapshots -> dedupe -> per-bucket vectors + series."""

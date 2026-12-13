@@ -112,3 +112,43 @@ class TestSQLiteCache:
         cache.clear()
         assert len(cache) == 0
         cache.close()
+
+    def test_non_json_value_is_rejected(self, tmp_path) -> None:
+        cache = SQLiteCache(tmp_path / "c.sqlite3")
+        try:
+            cache.set("k", object(), 60)
+        except TypeError as exc:
+            assert "JSON" in str(exc)
+        else:  # pragma: no cover - regression guard
+            raise AssertionError("non-JSON cache values must not be pickled")
+        cache.close()
+
+    def test_legacy_pickle_payload_is_evicted_not_loaded(self, tmp_path) -> None:
+        import sqlite3
+
+        path = tmp_path / "c.sqlite3"
+        cache = SQLiteCache(path)
+        with sqlite3.connect(str(path)) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO entries"
+                "(key, payload, payload_format, ttl, stored_ms, last_used_ms)"
+                " VALUES ('legacy', 'not-a-real-pickle', 'pickle', -1, 0, 0)"
+            )
+        assert cache.get("legacy") is None
+        assert len(cache) == 0
+        cache.close()
+
+    def test_corrupt_json_payload_is_evicted(self, tmp_path) -> None:
+        import sqlite3
+
+        path = tmp_path / "c.sqlite3"
+        cache = SQLiteCache(path)
+        with sqlite3.connect(str(path)) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO entries"
+                "(key, payload, payload_format, ttl, stored_ms, last_used_ms)"
+                " VALUES ('broken', '{not json', 'json', -1, 0, 0)"
+            )
+        assert cache.get("broken") is None
+        assert len(cache) == 0
+        cache.close()

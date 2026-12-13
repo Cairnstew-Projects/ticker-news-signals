@@ -15,12 +15,22 @@ from email.utils import parsedate_to_datetime
 # A single UTC hour in seconds (used by the lookback helpers).
 HOUR_SECONDS = 3600
 
+#: Sanity bound on one history request. A user-supplied window is converted to
+#: one list entry per bucket; an absurd range (e.g. hourly across centuries)
+#: must fail fast instead of allocating without limit.
+MAX_HISTORY_BUCKETS = 50_000
+
 _TAG_RE = re.compile(r"<[^>]+>")
 
 
 def strip_html(text: str) -> str:
     """Collapse HTML/markup to plain text (Mastodon statuses, feed summaries)."""
     return " ".join(html.unescape(_TAG_RE.sub(" ", text)).split())
+
+
+def unescape_text(text: str) -> str:
+    """Decode HTML entities and trim surrounding whitespace (headline scoring)."""
+    return html.unescape(text).strip()
 
 
 def now_utc() -> datetime:
