@@ -494,6 +494,34 @@ dependency-gated the way credential-gated providers are: install
 otherwise it is simply absent — nothing breaks. Model weights (~500 MB) are
 downloaded lazily on first use, never at import.
 
+## Automation
+
+GitHub Actions runs CI (`.github/workflows/ci.yml`) and a weekly notebook smoke
+test (`.github/workflows/notebook.yml`). Headless
+[opencode-ci](https://github.com/Cairnstew/opencode-ci) automation is applied by
+one caller, `.github/workflows/opencode-ci.yml`, which invokes the reusable
+`opencode-defaults.yml` and covers:
+
+| Builtin | Trigger |
+|---|---|
+| implement (`feature` template) | daily — recommend and implement one small feature PR |
+| harden + verify | daily on the anchored every-other-day cadence — harden + verify PR |
+| docs | daily on Thursdays UTC — documentation drift PR |
+| failure sweep + `ci-review` | daily — file/update CI failure issues, budget-gated review |
+| issue fix/triage | issues / `opencode-fix` label / manual |
+| PR review | PR opened/synchronised, or dispatched by bot workflows |
+| upstream watcher | every 30 minutes — poll filed upstream issues |
+| gate | push to `main`, manual — budget check only |
+
+Schedules (UTC): daily `49 21 * * *`, watcher `25,55 * * * *`, harden anchor
+`2026-12-13`. The slots are spread against the other opencode-ci repositories.
+`sweep`, `triage`, `review`, and `fix-ci` are dispatch tasks; `sweep` stays
+disabled here because it needs the control repository's App token.
+`.github/workflows/upstream-setup.yml` creates upstream labels and runs
+diagnostics. Budget policy is `.opencode-ci.json` (3pp daily soft, 5pp hard);
+auth uses GitHub OIDC client ids passed by the caller, and the action exchanges
+a short-lived token per job.
+
 ## Tests
 
 ```bash
