@@ -1,0 +1,118 @@
+name: opencode ci
+
+# One call applies every opencode-ci builtin and watcher. Customise through the
+# inputs below, or disable a feature here and add a local workflow to override
+# that single action.
+
+on:
+  issues:
+    types: [opened, reopened, labeled]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "49 21 * * *"
+    - cron: "25,55 * * * *"
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Task to run"
+        type: choice
+        options: [issue-fix, triage, pr-review, review, implement, harden, docs, failures, ci-review, fix-ci, upstream-watch, gate]
+        default: gate
+      mode:
+        description: "Task mode (plan/apply/review/fix)"
+        type: choice
+        options: [plan, apply, review, fix]
+        default: plan
+      scope:
+        description: "Focus area (blank = whole project)"
+        type: string
+        default: ""
+      issue-number:
+        description: "Issue number (issue-fix / triage)"
+        type: string
+        default: ""
+      pr-number:
+        description: "PR number (pr-review)"
+        type: string
+        default: ""
+      pr-base:
+        description: "Base ref for review diffs"
+        type: string
+        default: main
+      run-id:
+        description: "Failed run id (fix-ci)"
+        type: string
+        default: ""
+      upstream:
+        description: "Upstream outcome (issue-fix)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+  id-token: write
+
+concurrency:
+  group: opencode-ci-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  opencode:
+    uses: Cairnstew/opencode-ci/.github/workflows/opencode-defaults.yml@main
+    secrets: inherit
+    with:
+      daily-cron: "49 21 * * *"
+      watch-cron: "25,55 * * * *"
+      enable-implement: true
+      enable-sweep: false
+      enable-gate-on-push: true
+      implement-template: "feature"
+      oidc-client-id: "sk_daecb92f-7572-4d45-8fba-280d9b548e21"
+      pr-oidc-client-id: "sk_5a81dfb1-c58e-4202-b379-172ce55e3035"
+      pr-environment: ""
+      setup-python: "3.12"
+      setup-uv: false
+      setup: |
+        pip install -e ".[dev]"
+      checks: |
+        ruff check ticker_news_signals/ cli.py tests/ examples/ tools/
+        ruff format --check ticker_news_signals/ cli.py tests/ examples/ tools/
+        pyright ticker_news_signals
+        python tools/build_notebook.py
+        python -c "import nbformat; nbformat.read('notebooks/pipeline.ipynb', as_version=4)"
+        python -m pytest -q
+      add-paths: |
+        ticker_news_signals
+        cli.py
+        tests
+        examples
+        tools
+        notebooks
+        pyproject.toml
+        flake.nix
+        flake.lock
+        README.md
+        INTEGRATION.md
+        .env.example
+        .gitignore
+      context: |
+        README.md
+        AGENTS.md
+        pyproject.toml
+      harden-anchor: "2026-12-13"
+      docs-cadence: weekly
+      docs-day: Thursday
+      task: ${{ inputs.task }}
+      mode: ${{ inputs.mode }}
+      scope: ${{ inputs.scope }}
+      issue-number: ${{ inputs.issue-number }}
+      pr-number: ${{ inputs.pr-number }}
+      pr-base: ${{ inputs.pr-base }}
+      run-id: ${{ inputs.run-id }}
+      upstream: ${{ inputs.upstream }}
