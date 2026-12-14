@@ -210,6 +210,45 @@ class TestHistoryOutput:
         assert payload["history"][0]["ticker"] == "ETH_USD"
         assert payload["schema"]
 
+    def test_markdown_flag_parses(self) -> None:
+        args = _build_parser().parse_args(
+            [
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--markdown",
+            ]
+        )
+        assert args.markdown is True
+
+    def test_markdown_output_renders_table(self, monkeypatch, capsys) -> None:
+        result = self._result()
+        monkeypatch.setattr("ticker_news_signals.history.fetch_history", lambda *a, **k: result)
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--markdown",
+            ]
+        )
+
+        assert exit_code == 0
+        out = capsys.readouterr().out
+        assert out.startswith("# Ethereum — historical signals")
+        assert "| bucket (UTC) | sentiment | spread | n | src |" in out
+        assert "| 2026-01-01T00:00:00Z | +0.250 |" in out
+
     def test_append_with_json_is_rejected(self, tmp_path, capsys) -> None:
         path = tmp_path / "history.json"
 

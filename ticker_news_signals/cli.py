@@ -180,6 +180,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--json", action="store_true", help="pretty JSON result envelope instead of JSONL"
     )
     p.add_argument("--report", action="store_true", help="human-readable report")
+    p.add_argument("--markdown", action="store_true", help="report as a markdown block")
     p.add_argument(
         "--show-errors",
         action="store_true",
@@ -349,7 +350,11 @@ def cmd_history(args: argparse.Namespace) -> None:
 
     from ticker_news_signals.history import HISTORY_PROVIDERS, fetch_history
     from ticker_news_signals.providers import get as get_provider
-    from ticker_news_signals.render import quality_block, render_history_report
+    from ticker_news_signals.render import (
+        quality_block,
+        render_history_markdown,
+        render_history_report,
+    )
 
     config = _config_from_args(args)
     if args.sources:
@@ -399,6 +404,8 @@ def cmd_history(args: argparse.Namespace) -> None:
 
     if args.report:
         print("\n\n".join(render_history_report(result) for result in results))
+    elif args.markdown:
+        print("\n\n".join(render_history_markdown(result) for result in results))
     elif args.json:
         _emit_json(_history_envelope(results), pretty=True)
     else:

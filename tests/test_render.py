@@ -5,10 +5,18 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from ticker_news_signals.models import DataQuality, SignalResult, SignalVector
+from ticker_news_signals.models import (
+    DataQuality,
+    HistoryCoverage,
+    HistoryResult,
+    HistorySeries,
+    SignalResult,
+    SignalVector,
+)
 from ticker_news_signals.render import (
     flat_metrics,
     quality_block,
+    render_history_markdown,
     render_markdown,
     render_report,
 )
@@ -119,6 +127,56 @@ class TestReports:
         block = quality_block(_result())
         assert "cmc" in block
         assert "no key" in block
+
+
+def _history_result() -> HistoryResult:
+    return HistoryResult(
+        ticker="ETH_USD",
+        query="ETH",
+        granularity="day",
+        start=datetime(2026, 1, 1, tzinfo=UTC),
+        end=datetime(2026, 1, 3, tzinfo=UTC),
+        vectors=(
+            SignalVector(
+                ticker="ETH_USD",
+                timestamp="2026-01-01T00:00:00Z",
+                sentiment_score=0.25,
+                article_count=2,
+                source_count=1,
+            ),
+        ),
+        series=(
+            HistorySeries(
+                source="wayback:coindesk",
+                ticker="ETH_USD",
+                granularity="day",
+                coverage=HistoryCoverage(
+                    source="wayback:coindesk",
+                    buckets=2,
+                    expected=3,
+                    missing=1,
+                    complete=False,
+                    first=datetime(2026, 1, 1, tzinfo=UTC),
+                    last=datetime(2026, 1, 2, tzinfo=UTC),
+                    note="sparse archive",
+                ),
+            ),
+        ),
+        generated_at=datetime(2026, 1, 4, tzinfo=UTC),
+        resolved_symbol="ETH",
+        resolved_name="Ethereum",
+    )
+
+
+class TestHistoryMarkdown:
+    def test_includes_bucket_table_and_coverage(self) -> None:
+        markdown = render_history_markdown(_history_result())
+        assert markdown.startswith("# Ethereum — historical signals")
+        assert "| bucket (UTC) | sentiment | spread | n | src |" in markdown
+        assert "| 2026-01-01T00:00:00Z | +0.250 |" in markdown
+        assert "## Source coverage" in markdown
+        assert "wayback:coindesk: 2/3 buckets" in markdown
+        assert "— sparse archive" in markdown
 
 
 class TestSentimentRegistry:
