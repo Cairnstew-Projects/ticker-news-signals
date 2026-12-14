@@ -177,6 +177,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--no-cache", action="store_true", help="disable the response cache")
     p.add_argument(
+        "--extended",
+        action="store_true",
+        help=(
+            "emit extended JSONL records (adds source_count, sentiment_std, sources, top_headlines)"
+        ),
+    )
+    p.add_argument(
         "--json", action="store_true", help="pretty JSON result envelope instead of JSONL"
     )
     p.add_argument("--report", action="store_true", help="human-readable report")
@@ -397,7 +404,11 @@ def cmd_history(args: argparse.Namespace) -> None:
         if args.json:
             path = write_json(_history_envelope(results), args.output)
         else:
-            records = [vector.to_dict() for result in results for vector in result.vectors]
+            records = [
+                vector.to_record() if args.extended else vector.to_dict()
+                for result in results
+                for vector in result.vectors
+            ]
             path = write_jsonl(args.output, records, append=args.append)
         print(f"history -> {path}")
         return
@@ -412,7 +423,8 @@ def cmd_history(args: argparse.Namespace) -> None:
         # canonical NDJSON: one vector per line (same schema as `pull`)
         for result in results:
             for vector in result.vectors:
-                _emit_json(vector.to_dict(), pretty=False)
+                record = vector.to_record() if args.extended else vector.to_dict()
+                _emit_json(record, pretty=False)
 
 
 def cmd_sources(args: argparse.Namespace) -> None:

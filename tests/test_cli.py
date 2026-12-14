@@ -184,6 +184,73 @@ class TestHistoryOutput:
         records = [json.loads(line) for line in path.read_text().splitlines()]
         assert records == [result.vectors[0].to_dict()]
 
+    def test_extended_output_writes_extended_ndjson(self, monkeypatch, tmp_path, capsys) -> None:
+        from ticker_news_signals.models import HistoryResult, SignalVector
+
+        result = self._result()
+        vector = SignalVector(
+            ticker="ETH_USD",
+            timestamp="2026-01-01T00:00:00Z",
+            sentiment_score=0.25,
+            article_count=2,
+            source_count=3,
+            sentiment_std=0.1,
+            scorer_std=0.05,
+            sources=("a", "b", "c"),
+            top_headlines=("ETH rallies",),
+        )
+        result = HistoryResult(
+            ticker=result.ticker,
+            query=result.query,
+            granularity=result.granularity,
+            start=result.start,
+            end=result.end,
+            vectors=(vector,),
+            generated_at=result.generated_at,
+            resolved_symbol=result.resolved_symbol,
+            resolved_name=result.resolved_name,
+        )
+        monkeypatch.setattr("ticker_news_signals.history.fetch_history", lambda *a, **k: result)
+        path = tmp_path / "history.jsonl"
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--extended",
+                "--output",
+                str(path),
+            ]
+        )
+
+        assert exit_code == 0
+        records = [json.loads(line) for line in path.read_text().splitlines()]
+        assert records == [vector.to_record()]
+        assert records[0]["source_count"] == 3
+        assert records[0]["sentiment_std"] == 0.1
+        assert records[0]["scorer_std"] == 0.05
+
+    def test_extended_stdout_is_parsed(self) -> None:
+        args = _build_parser().parse_args(
+            [
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--extended",
+            ]
+        )
+        assert args.extended is True
+
     def test_json_output_writes_history_envelope(self, monkeypatch, tmp_path) -> None:
         result = self._result()
         monkeypatch.setattr("ticker_news_signals.history.fetch_history", lambda *a, **k: result)
