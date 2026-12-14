@@ -235,6 +235,55 @@ def render_history_report(result: Any, *, indent: str = "") -> str:
     return "\n".join(lines)
 
 
+def render_history_markdown(result: Any) -> str:
+    """The history report as Markdown: bucket table plus honest source coverage."""
+    from .models import HistoryResult
+
+    if not isinstance(result, HistoryResult):
+        return quality_block(result)
+
+    name = result.resolved_name or result.ticker
+    lines = [
+        f"# {name} — historical signals",
+        "",
+        f"- **queried**: {result.query}",
+        f"- **granularity**: {result.granularity}",
+        f"- **window**: {_iso(result.start)} .. {_iso(result.end)}",
+        f"- **generated**: {_iso(result.generated_at)}",
+        "",
+        "| bucket (UTC) | sentiment | spread | n | src |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    if result.vectors:
+        for v in result.vectors:
+            spread = f"{v.sentiment_std:.3f}" if v.sentiment_std else NA
+            lines.append(
+                f"| {v.timestamp} | {fmt_score(v.sentiment_score)} | {spread} | "
+                f"{v.article_count} | {v.source_count} |"
+            )
+    else:
+        lines.append("| - | - | - | - | - |")
+
+    if result.series:
+        lines += ["", "## Source coverage"]
+        for series in result.series:
+            cov = series.coverage
+            if cov is None:
+                lines.append(f"- {series.source}: —")
+                continue
+            complete = "complete" if cov.complete else f"{cov.buckets}/{cov.expected} buckets"
+            lines.append(
+                f"- {series.source}: {complete}"
+                + (f" ({cov.first} .. {cov.last})" if cov.first else "")
+                + (f" — {cov.note}" if cov.note else "")
+            )
+
+    quality = result.data_quality
+    if quality.errors or quality.rate_limited or quality.skipped or quality.missing:
+        lines += ["", "## Quality", "```", quality_block(result), "```"]
+    return "\n".join(lines)
+
+
 def quality_block(result: Any, *, indent: str = "") -> str:
     """Tolerated errors, throttles, skipped sources and missing-field explanations.
 
@@ -351,6 +400,7 @@ __all__ = [
     "fmt_pct",
     "fmt_score",
     "quality_block",
+    "render_history_markdown",
     "render_history_report",
     "render_markdown",
     "render_report",
