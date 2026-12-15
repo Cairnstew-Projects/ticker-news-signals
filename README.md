@@ -498,7 +498,7 @@ downloaded lazily on first use, never at import.
 
 GitHub Actions runs CI (`.github/workflows/ci.yml`) and a weekly notebook smoke
 test (`.github/workflows/notebook.yml`). Headless
-[opencode-ci](https://github.com/Cairnstew/opencode-ci) automation is applied by
+[opencode-ci](https://github.com/Cairnstew-Projects/opencode-ci) automation is applied by
 one caller, `.github/workflows/opencode-ci.yml`, which invokes the reusable
 `opencode-defaults.yml` and covers:
 

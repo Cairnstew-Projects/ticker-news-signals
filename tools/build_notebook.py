@@ -36,7 +36,7 @@ def cells() -> list[nbf.NotebookNode]:
             f"""
 # {NOTEBOOK_TITLE}
 
-A guided tour through the [ticker-news-signals](https://github.com/Cairnstew/ticker-news-signals)
+A guided tour through the [ticker-news-signals](https://github.com/Cairnstew-Projects/ticker-news-signals)
 pipeline: pull crypto headlines from many keyless sources at once, de-duplicate
 them across feeds, score sentiment locally, and aggregate into per-ticker,
 per-hour **signal vectors**.
