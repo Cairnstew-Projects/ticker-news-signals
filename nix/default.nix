@@ -54,7 +54,7 @@ python.pkgs.buildPythonApplication {
 
   meta = with lib; {
     description = "Pull crypto news headlines via GNews, score sentiment with VADER, and emit per-ticker per-hour signal vectors as JSONL.";
-    homepage = "https://github.com/Cairnstew/ticker-news-signals";
+    homepage = "https://github.com/Cairnstew-Projects/ticker-news-signals";
     license = licenses.mit;
     maintainers = [ ];
     mainProgram = "ticker-news-signals";

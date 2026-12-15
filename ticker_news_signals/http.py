@@ -214,7 +214,7 @@ class HttpClient:
             timeout=httpx.Timeout(config.timeout if config else (timeout or 15.0)),
             follow_redirects=True,
             headers={
-                "User-Agent": "ticker-news-signals/0.2 (+https://github.com/Cairnstew/ticker-news-signals)"
+                "User-Agent": "ticker-news-signals/0.2 (+https://github.com/Cairnstew-Projects/ticker-news-signals)"
             },
         )
 
