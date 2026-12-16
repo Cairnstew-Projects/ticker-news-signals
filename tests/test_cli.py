@@ -97,6 +97,55 @@ class TestCacheCommand:
 
 
 class TestPullWithoutNetwork:
+    def test_metrics_output_writes_flat_rows(self, monkeypatch, tmp_path, capsys) -> None:
+        """--metrics with --output writes flat metrics rows, not canonical vectors."""
+        from ticker_news_signals.models import (
+            DataQuality,
+            SignalResult,
+            SignalVector,
+        )
+
+        result = SignalResult(
+            ticker="ETH_USD",
+            vectors=[
+                SignalVector(
+                    ticker="ETH_USD",
+                    timestamp="2026-10-09T14:00:00Z",
+                    sentiment_score=0.42,
+                    article_count=2,
+                    novelty_flag=True,
+                )
+            ],
+            data_quality=DataQuality(sources_used=("gnews",), articles_fetched=2),
+            generated_at=datetime(2026, 10, 9, 14, 30, tzinfo=UTC),
+            query="ETH/USD",
+            resolved_symbol="ETH",
+            resolved_name="Ethereum",
+        )
+        monkeypatch.setattr("ticker_news_signals.pipeline.fetch_result", lambda *a, **k: result)
+        path = tmp_path / "metrics.jsonl"
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "pull",
+                "--ticker",
+                "ETH/USD",
+                "--metrics",
+                "--output",
+                str(path),
+            ]
+        )
+
+        assert exit_code == 0
+        assert f"metrics -> {path}" in capsys.readouterr().out
+        records = [json.loads(line) for line in path.read_text().splitlines()]
+        assert len(records) == 1
+        assert records[0]["ticker"] == "ETH_USD"
+        assert records[0]["hours"] == 1
+        assert records[0]["mean_sentiment"] == 0.42
+        assert "sentiment_score" not in records[0]
+
     def test_empty_stdout_when_no_articles(self, monkeypatch, capsys) -> None:
         """A pull whose providers return nothing exits 0 and prints nothing on stdout."""
 

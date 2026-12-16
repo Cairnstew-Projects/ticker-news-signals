@@ -273,10 +273,16 @@ def cmd_pull(args: argparse.Namespace) -> None:
         if args.json:
             payload = _envelope(results)
             path = write_json(payload, args.output)
+            label = "signals"
+        elif args.metrics:
+            rows = [flat_metrics(result) for result in results]
+            path = write_jsonl(args.output, rows, append=args.append)
+            label = "metrics"
         else:
             records = _records(results, extended=args.extended, social=args.social)
             path = write_jsonl(args.output, records, append=args.append)
-        print(f"signals -> {path}")
+            label = "signals"
+        print(f"{label} -> {path}")
         return
 
     if args.report:
