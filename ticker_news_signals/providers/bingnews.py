@@ -27,13 +27,9 @@ from ..capabilities import Capability
 from ..config import Config
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
+from ..utils import strip_html
 from .base import NewsProvider
-from .rss import _entry_published, _strip_html
-
-try:  # feedparser is a declared dependency; the guard keeps import failures a skip.
-    import feedparser
-except Exception:  # pragma: no cover - only on a broken install
-    feedparser = None  # type: ignore[assignment]
+from .feed import entry_published, feedparser, read_feed
 
 #: Bing's news-search RSS endpoint. ``format=rss`` is the keyless switch.
 SEARCH_URL = "https://www.bing.com/news/search"
@@ -73,22 +69,13 @@ class BingNewsProvider(NewsProvider):
         self, query: str, *, asset: ResolvedTicker | None, max_results: int
     ) -> tuple[NewsArticle, ...]:
         cache_key = f"bing:{query}"
-        raw = self.ctx.cached(cache_key, self.ctx.config.cache_ttl)
-        was_cached = raw is not None
-        if raw is None:
-            self.ctx.throttle()
-            raw = self.ctx.http.get_bytes(
-                SEARCH_URL,
-                params={"q": query, "format": "rss"},
-            )
-            # Feed bytes are not JSON; stash as latin-1 text so the SQLite
-            # cache's canonical-JSON encoding has a stable, lossless form.
-            self.ctx.remember(cache_key, raw.decode("utf-8", "replace"), self.ctx.config.cache_ttl)
-        elif isinstance(raw, str):
-            raw = raw.encode("utf-8", "replace")
-
-        assert feedparser is not None  # guaranteed by available() before dispatch
-        parsed = feedparser.parse(raw)
+        parsed, was_cached = read_feed(
+            self.ctx,
+            cache_key=cache_key,
+            url=SEARCH_URL,
+            ttl=self.ctx.config.cache_ttl,
+            params={"q": query, "format": "rss"},
+        )
         entries = getattr(parsed, "entries", []) or []
         feed_title = str(parsed.feed.get("title") or "Bing News")
         articles: list[NewsArticle] = []
@@ -96,14 +83,14 @@ class BingNewsProvider(NewsProvider):
             title = str(entry.get("title") or "").strip()
             if not title:
                 continue
-            description = _strip_html(str(entry.get("summary") or entry.get("description") or ""))
+            description = strip_html(str(entry.get("summary") or entry.get("description") or ""))
             if asset is not None and not asset.matches(f"{title} {description}"):
                 continue
             articles.append(
                 NewsArticle(
                     title=title,
                     description=description,
-                    published_date=_entry_published(entry),
+                    published_date=entry_published(entry),
                     url=str(entry.get("link") or "").strip(),
                     publisher=str(entry.get("source") or feed_title),
                     source=self.name,

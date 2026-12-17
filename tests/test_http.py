@@ -11,7 +11,7 @@ import time
 import httpx
 import pytest
 from ticker_news_signals.config import Config
-from ticker_news_signals.errors import RateLimitExceeded
+from ticker_news_signals.errors import RateLimitExceeded, ResponseTooLarge
 from ticker_news_signals.http import (
     MAX_RETRY_AFTER,
     MIN_429_DELAY,
@@ -181,6 +181,15 @@ class TestThrottle:
         client = _client()
         assert client.get_json(URL) == {"ok": True}
         assert route.call_count == 2
+        client.close()
+
+    @pytest.mark.respx()
+    def test_oversized_response_is_rejected_without_retry(self, respx_mock) -> None:
+        route = respx_mock.get(URL).mock(return_value=httpx.Response(200, content=b"x" * 101))
+        client = _client(max_response_bytes=100)
+        with pytest.raises(ResponseTooLarge):
+            client.get_bytes(URL)
+        assert route.call_count == 1
         client.close()
 
 

@@ -20,8 +20,8 @@ from typing import Any
 
 import httpx
 
-from .config import Config
-from .errors import RateLimitExceeded
+from .config import DEFAULT_MAX_RESPONSE_BYTES, Config
+from .errors import RateLimitExceeded, ResponseTooLarge
 
 #: HTTP statuses worth another attempt.
 RETRYABLE_STATUS: frozenset[int] = frozenset({408, 425, 429, 500, 502, 503, 504})
@@ -183,6 +183,7 @@ class HttpClient:
         "_client",
         "_limiter",
         "_lock",
+        "_max_response_bytes",
         "_owns_client",
         "_policy",
         "source",
@@ -197,6 +198,7 @@ class HttpClient:
         client: httpx.Client | None = None,
         source: str = "http",
         timeout: float | None = None,
+        max_response_bytes: int | None = None,
     ) -> None:
         if config is None and (limiter is None or retry is None):
             raise ValueError("config is required unless limiter and retry are given")
@@ -206,6 +208,14 @@ class HttpClient:
         else:
             assert config is not None
             self._limiter = RateLimiter(config.rate_limit_rpm, name="http")
+        limit = (
+            max_response_bytes
+            if max_response_bytes is not None
+            else (config.max_response_bytes if config is not None else DEFAULT_MAX_RESPONSE_BYTES)
+        )
+        if limit <= 0:
+            raise ValueError("max_response_bytes must be positive")
+        self._max_response_bytes = int(limit)
         self._owns_client = client is None
         self.source = source
         self._blocked_until = 0.0
@@ -230,6 +240,7 @@ class HttpClient:
             retry=self._policy,
             client=self._client,
             source=source,
+            max_response_bytes=self._max_response_bytes,
         )
 
     @property
@@ -270,9 +281,16 @@ class HttpClient:
             # not caught by sibling handlers of the same `try`.
             delay: float | None = None
             try:
-                response = self._client.get(url, params=params, headers=headers)
-                response.raise_for_status()
-                return response
+                with self._client.stream("GET", url, params=params, headers=headers) as response:
+                    response.raise_for_status()
+                    body = self._read_limited(response)
+                    return httpx.Response(
+                        status_code=response.status_code,
+                        headers=response.headers,
+                        content=body,
+                        request=response.request,
+                        extensions=response.extensions,
+                    )
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
                 if status == 429:
@@ -293,6 +311,26 @@ class HttpClient:
             self._blocked_until = 0.0  # cooldown elapsed; let traffic resume
         assert last_exc is not None  # pragma: no cover - loop always sets or raises
         raise last_exc
+
+    def _read_limited(self, response: httpx.Response) -> bytes:
+        """Read a streamed body, refusing responses over the configured ceiling."""
+        declared = response.headers.get("content-length")
+        if declared:
+            try:
+                if int(declared) > self._max_response_bytes:
+                    raise ResponseTooLarge(
+                        f"response body exceeded {self._max_response_bytes} bytes"
+                    )
+            except ValueError:
+                pass
+        chunks: list[bytes] = []
+        total = 0
+        for chunk in response.iter_bytes():
+            total += len(chunk)
+            if total > self._max_response_bytes:
+                raise ResponseTooLarge(f"response body exceeded {self._max_response_bytes} bytes")
+            chunks.append(chunk)
+        return b"".join(chunks)
 
     def get_json(
         self,
@@ -375,4 +413,10 @@ class HttpClient:
         self.close()
 
 
-__all__ = ["RETRYABLE_STATUS", "HttpClient", "RateLimiter", "RetryPolicy", "parse_retry_after"]
+__all__ = [
+    "RETRYABLE_STATUS",
+    "HttpClient",
+    "RateLimiter",
+    "RetryPolicy",
+    "parse_retry_after",
+]

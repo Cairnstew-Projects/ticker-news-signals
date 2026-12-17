@@ -45,6 +45,10 @@ class SourceError(TickerNewsError):
         self.detail = detail
 
 
+class ResponseTooLarge(TickerNewsError):
+    """A source response exceeded the configured body-size ceiling."""
+
+
 class UnsupportedSource(TickerNewsError):
     """The provider does not implement the requested capability."""
 
@@ -100,6 +104,7 @@ __all__ = [
     "NewsFetchError",
     "PipelineError",
     "RateLimitExceeded",
+    "ResponseTooLarge",
     "SourceError",
     "TickerNewsError",
     "UnknownSentimentBackend",

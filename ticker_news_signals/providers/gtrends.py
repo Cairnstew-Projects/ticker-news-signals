@@ -41,12 +41,7 @@ from ..config import Config
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
 from .base import NewsProvider
-from .rss import _entry_published
-
-try:  # feedparser is a declared dependency; the guard keeps import failures a skip.
-    import feedparser
-except Exception:  # pragma: no cover - only on a broken install
-    feedparser = None  # type: ignore[assignment]
+from .feed import entry_published, feedparser, read_feed
 
 #: Google's public Daily Search Trends RSS endpoint; ``geo`` is the ISO-3166
 #: region code (``US``, ``GB``, ``DE``, …).
@@ -90,19 +85,13 @@ class GtrendsProvider(NewsProvider):
         source = f"{self.name}:{geo}"
         cache_key = f"gtrends:{geo}"
 
-        raw = self.ctx.cached(cache_key, self.ctx.config.cache_ttl)
-        was_cached = raw is not None
-        if raw is None:
-            self.ctx.throttle()
-            raw = self.ctx.http.get_bytes(TRENDS_RSS_URL, params={"geo": geo})
-            # Feed bytes are not JSON; stash as UTF-8 text so the SQLite cache's
-            # canonical-JSON encoding has a stable, lossless representation.
-            self.ctx.remember(cache_key, raw.decode("utf-8", "replace"), self.ctx.config.cache_ttl)
-        elif isinstance(raw, str):
-            raw = raw.encode("utf-8", "replace")
-
-        assert feedparser is not None  # guaranteed by available() before dispatch
-        parsed = feedparser.parse(raw)
+        parsed, was_cached = read_feed(
+            self.ctx,
+            cache_key=cache_key,
+            url=TRENDS_RSS_URL,
+            ttl=self.ctx.config.cache_ttl,
+            params={"geo": geo},
+        )
         entries = getattr(parsed, "entries", []) or []
 
         articles: list[NewsArticle] = []
@@ -116,7 +105,7 @@ class GtrendsProvider(NewsProvider):
                 NewsArticle(
                     title=term,
                     description=_describe(traffic, news_title),
-                    published_date=_entry_published(entry),
+                    published_date=entry_published(entry),
                     # Google's first related news story: lets cross-source dedupe
                     # merge the trend with the same story's news coverage.
                     url=str(entry.get("ht_news_item_url") or "").strip(),

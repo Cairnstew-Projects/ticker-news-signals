@@ -25,6 +25,7 @@ from ..models import (
     SocialPost,
     SourceErrorRecord,
 )
+from ..redaction import redact_sensitive
 from ..resolve import ResolvedTicker
 
 
@@ -67,13 +68,13 @@ class ProviderContext:
 
     def note_missing(self, field_name: str, reason: str) -> None:
         """Explain an empty result so it is never mistaken for a real zero."""
-        self.missing.append(MissingField(field=field_name, reason=reason))
+        self.missing.append(MissingField(field=field_name, reason=redact_sensitive(reason)))
 
     def note_error(
         self, source: str, capability: Capability, exc: BaseException
     ) -> SourceErrorRecord:
         """Record a tolerated failure and return it."""
-        message = str(exc) or repr(exc)
+        message = redact_sensitive(str(exc) or repr(exc))
         record = SourceErrorRecord(
             source=source,
             capability=str(capability),

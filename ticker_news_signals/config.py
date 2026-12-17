@@ -28,6 +28,9 @@ Environment variables (all optional)
     Age within which a headline marks its hour as novel. Default ``15``.
 ``TNS_TIMEOUT``
     Per-request timeout in seconds. Default ``15``.
+``TNS_MAX_RESPONSE_BYTES``
+    Maximum response body size accepted from a source, in bytes. Default
+    ``10485760`` (10 MiB).
 ``TNS_RATE_LIMIT``
     Safety-net requests-per-minute cap per source. Default ``60``.
 ``TNS_MAX_RETRIES`` / ``TNS_RETRY_BASE_DELAY`` / ``TNS_RETRY_MAX_DELAY`` /
@@ -103,6 +106,9 @@ DEFAULT_RSS_FEEDS_RAW: tuple[tuple[str, str], ...] = (
 )
 
 _TRUE = frozenset({"1", "true", "yes", "on"})
+
+#: Default ceiling on a single HTTP response body (10 MiB).
+DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,6 +247,7 @@ class Config:
 
     # HTTP / reliability.
     timeout: float = 15.0
+    max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES
     rate_limit_rpm: int = 60
     max_retries: int = 3
     retry_base_delay: float = 0.5
@@ -296,6 +303,7 @@ class Config:
             lookback_hours=_env_int("TNS_LOOKBACK_HOURS", 1),
             novelty_minutes=_env_int("TNS_NOVELTY_MINUTES", 15),
             timeout=_env_float("TNS_TIMEOUT", 15.0),
+            max_response_bytes=_env_int("TNS_MAX_RESPONSE_BYTES", DEFAULT_MAX_RESPONSE_BYTES),
             rate_limit_rpm=_env_int("TNS_RATE_LIMIT", 60),
             max_retries=_env_int("TNS_MAX_RETRIES", 3),
             retry_base_delay=_env_float("TNS_RETRY_BASE_DELAY", 0.5),
@@ -334,6 +342,7 @@ class Config:
 
 
 __all__ = [
+    "DEFAULT_MAX_RESPONSE_BYTES",
     "DEFAULT_RSS_FEEDS",
     "Config",
     "FeedSpec",
