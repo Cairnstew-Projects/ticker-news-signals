@@ -146,6 +146,46 @@ class TestPullWithoutNetwork:
         assert records[0]["mean_sentiment"] == 0.42
         assert "sentiment_score" not in records[0]
 
+    def test_append_with_json_is_rejected(self, monkeypatch, tmp_path, capsys) -> None:
+        """--append cannot grow the single --json envelope, so it fails before writing."""
+        from ticker_news_signals.models import DataQuality, SignalResult
+
+        result = SignalResult(
+            ticker="ETH_USD",
+            vectors=[],
+            data_quality=DataQuality(),
+            generated_at=datetime.now(UTC),
+            query="ETH/USD",
+            resolved_symbol="ETH",
+        )
+        called = []
+
+        def _fetch(*args, **kwargs):
+            called.append((args, kwargs))
+            return result
+
+        monkeypatch.setattr("ticker_news_signals.pipeline.fetch_result", _fetch)
+        path = tmp_path / "signals.json"
+        path.write_text('{"keep": true}\n', encoding="utf-8")
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "pull",
+                "--ticker",
+                "ETH/USD",
+                "--json",
+                "--output",
+                str(path),
+                "--append",
+            ]
+        )
+
+        assert exit_code == 1
+        assert "--append" in capsys.readouterr().err
+        assert called == []
+        assert path.read_text() == '{"keep": true}\n'
+
     def test_empty_stdout_when_no_articles(self, monkeypatch, capsys) -> None:
         """A pull whose providers return nothing exits 0 and prints nothing on stdout."""
 

@@ -247,6 +247,9 @@ def _tickers(args: argparse.Namespace) -> list[str]:
 
 
 def cmd_pull(args: argparse.Namespace) -> None:
+    if args.append and args.json:
+        raise ValueError("--append is not supported with --json; --json writes a single envelope")
+
     from ticker_news_signals.pipeline import fetch_result
     from ticker_news_signals.render import (
         flat_metrics,
