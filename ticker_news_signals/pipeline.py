@@ -344,6 +344,10 @@ def fetch_result(
         max_results=max_results,
         period=_feed_period(base_config, lookback_hours),
     )
+    if config.max_results < 0:
+        raise ValueError(f"max_results must be >= 0, got {config.max_results}")
+    if config.social_max_results < 0:
+        raise ValueError(f"social_max_results must be >= 0, got {config.social_max_results}")
     asset = resolve_ticker(ticker)
     current = ensure_utc(now_utc() if now is None else now)
     cutoff = current - timedelta(hours=lookback_hours)

@@ -284,13 +284,22 @@ class HttpClient:
                 with self._client.stream("GET", url, params=params, headers=headers) as response:
                     response.raise_for_status()
                     body = self._read_limited(response)
-                    return httpx.Response(
+                    # ``body`` is already decoded; keeping the original framing
+                    # headers would make httpx decode it a second time.
+                    response_headers = response.headers.copy()
+                    for name in ("content-encoding", "content-length", "transfer-encoding"):
+                        response_headers.pop(name, None)
+                    rebuilt = httpx.Response(
                         status_code=response.status_code,
-                        headers=response.headers,
+                        headers=response_headers,
                         content=body,
                         request=response.request,
                         extensions=response.extensions,
+                        history=response.history,
                     )
+                    if hasattr(response, "_elapsed"):
+                        rebuilt.elapsed = response.elapsed
+                    return rebuilt
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
                 if status == 429:

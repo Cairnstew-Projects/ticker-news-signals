@@ -17,10 +17,10 @@ from typing import Any
 # Each entry is a compiled regex. The replacement replaces matched spans with
 # ``[REDACTED]``. Patterns are ordered so that more-specific ones run first.
 _SENSITIVE_PATTERNS: list[re.Pattern[str]] = [
-    re.compile(r"(?i)(api[_-]?secret)\s*[=:]\s*\S+"),
-    re.compile(r"(?i)(api[_-]?key)\s*[=:]\s*\S+"),
+    re.compile(r"(?i)(api[_-]?secret)\s*[=:]\s*[^\s&;#]+"),
+    re.compile(r"(?i)(api[_-]?key)\s*[=:]\s*[^\s&;#]+"),
     re.compile(r"(?i)(BEARER)\s+[A-Za-z0-9._~+/=-]+"),
-    re.compile(r"(?i)(token|secret)\s*[=:]\s*\S+"),
+    re.compile(r"(?i)(token|secret)\s*[=:]\s*[^\s&;#]+"),
     re.compile(r"\b[A-Za-z0-9_-]{40,}\b"),
 ]
 
