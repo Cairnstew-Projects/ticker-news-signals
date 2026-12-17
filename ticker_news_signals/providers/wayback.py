@@ -41,8 +41,9 @@ from ..capabilities import Capability
 from ..config import Config, FeedSpec
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
-from ..utils import MAX_HISTORY_BUCKETS
+from ..utils import MAX_HISTORY_BUCKETS, strip_html
 from .base import NewsProvider
+from .feed import entry_published, read_feed
 
 #: CDX search endpoint (keyless). ``limit`` bound per query.
 CDX_URL = "https://web.archive.org/cdx/search/cdx"
@@ -72,13 +73,6 @@ class WaybackProvider(NewsProvider):
 
     name: ClassVar[str] = "wayback"
     supports: ClassVar[frozenset[Capability]] = frozenset({Capability.HISTORY})
-
-    def __init__(self, context: Any) -> None:
-        super().__init__(context)
-        from .rss import _entry_published, _strip_html  # reuse the RSS normalisers
-
-        self._entry_published = _entry_published
-        self._strip_html = _strip_html
 
     @classmethod
     def available(cls, config: Any) -> tuple[bool, str | None]:
@@ -224,39 +218,30 @@ class WaybackProvider(NewsProvider):
         ts = _fmt_wb_ts(snapshot)
         url = WB_BASE.format(ts=ts, modifier="id_", url=feed.url)
         cache_key = f"wb-snap:{_url_key(feed.url)}:{ts}"
-        raw = self.ctx.cached(cache_key, -1.0)
-        was_cached = raw is not None
-        if raw is None:
-            self.ctx.throttle()
-            raw = self.ctx.http.get_bytes(url)
-            self.ctx.remember(
-                cache_key, raw.decode("utf-8", "replace"), -1.0
-            )  # archives never change
-        elif isinstance(raw, str):
-            raw = raw.encode("utf-8", "replace")
+        parsed, was_cached = read_feed(
+            self.ctx,
+            cache_key=cache_key,
+            url=url,
+            ttl=-1.0,  # archives never change
+        )
 
         if asset is None:
             return []
 
-        import feedparser
-
-        parsed = feedparser.parse(raw)
         entries = getattr(parsed, "entries", []) or []
         articles: list[NewsArticle] = []
         for entry in entries:
             title = str(entry.get("title") or "").strip()
             if not title:
                 continue
-            description = self._strip_html(
-                str(entry.get("summary") or entry.get("description") or "")
-            )
+            description = strip_html(str(entry.get("summary") or entry.get("description") or ""))
             if not asset.matches(f"{title} {description}"):
                 continue
             articles.append(
                 NewsArticle(
                     title=title,
                     description=description,
-                    published_date=self._entry_published(entry),
+                    published_date=entry_published(entry),
                     url=str(entry.get("link") or "").strip(),
                     publisher=str(parsed.feed.get("title") or feed.name),
                     source=f"wayback:{feed.name}",

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -47,9 +48,38 @@ def _finite(value: Any) -> float | None:
         return None
     try:
         out = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return out if math.isfinite(out) else None
+
+
+def _as_mapping(value: Any) -> dict[str, Any]:
+    return dict(value) if isinstance(value, Mapping) else {}
+
+
+def _as_items(value: Any) -> tuple[Any, ...]:
+    return tuple(value) if isinstance(value, (list, tuple)) else ()
+
+
+def _as_int(value: Any, default: int = 0) -> int:
+    number = _finite(value)
+    if number is None:
+        return default
+    try:
+        return int(number)
+    except (OverflowError, ValueError):
+        return default
+
+
+def _as_float(value: Any, default: float = 0.0) -> float:
+    number = _finite(value)
+    return default if number is None else number
+
+
+def _as_str_tuple(value: Any) -> tuple[str, ...]:
+    if isinstance(value, str):
+        return (value,)
+    return tuple(str(item) for item in _as_items(value))
 
 
 def _parse_dt(value: Any) -> datetime | None:
@@ -132,6 +162,7 @@ class NewsArticle:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> NewsArticle:
         """Rebuild from :meth:`to_dict` output."""
+        data = _as_mapping(data)
         return cls(
             title=str(data.get("title") or ""),
             description=str(data.get("description") or ""),
@@ -217,6 +248,7 @@ class SocialPost:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SocialPost:
         """Rebuild from :meth:`to_dict` output."""
+        data = _as_mapping(data)
         label = data.get("label")
         return cls(
             platform=str(data.get("platform") or ""),
@@ -224,10 +256,10 @@ class SocialPost:
             text=str(data.get("text") or ""),
             url=str(data.get("url") or ""),
             posted_at=str(data.get("posted_at") or ""),
-            likes=int(_finite(data.get("likes")) or 0),
-            reposts=int(_finite(data.get("reposts")) or 0),
-            replies=int(_finite(data.get("replies")) or 0),
-            followers=int(_finite(data.get("followers")) or 0),
+            likes=_as_int(data.get("likes")),
+            reposts=_as_int(data.get("reposts")),
+            replies=_as_int(data.get("replies")),
+            followers=_as_int(data.get("followers")),
             lang=str(data.get("lang") or ""),
             label=None if label is None else str(label),
         )
@@ -283,31 +315,23 @@ class SignalVector:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SignalVector:
         """Build from a previously-exported JSON record (e.g. a JSONL line)."""
-        sources = data.get("sources") or ()
-        if isinstance(sources, str):
-            sources = (sources,)
-        headlines = data.get("top_headlines") or ()
-        if isinstance(headlines, str):
-            headlines = (headlines,)
-        posts = data.get("top_posts") or ()
-        if isinstance(posts, str):
-            posts = (posts,)
+        data = _as_mapping(data)
         return cls(
             ticker=str(data.get("ticker") or ""),
             timestamp=str(data.get("timestamp") or ""),
-            sentiment_score=float(data.get("sentiment_score") or 0.0),
-            article_count=int(data.get("article_count") or 0),
+            sentiment_score=_as_float(data.get("sentiment_score")),
+            article_count=_as_int(data.get("article_count")),
             novelty_flag=bool(data.get("novelty_flag") or False),
-            source_count=int(data.get("source_count") or 0),
-            sentiment_std=float(data.get("sentiment_std") or 0.0),
-            scorer_std=float(data.get("scorer_std") or 0.0),
-            sources=tuple(str(s) for s in sources),
-            top_headlines=tuple(str(h) for h in headlines),
+            source_count=_as_int(data.get("source_count")),
+            sentiment_std=_as_float(data.get("sentiment_std")),
+            scorer_std=_as_float(data.get("scorer_std")),
+            sources=_as_str_tuple(data.get("sources")),
+            top_headlines=_as_str_tuple(data.get("top_headlines")),
             channel=str(data.get("channel") or "news"),
-            unique_authors=int(_finite(data.get("unique_authors")) or 0),
-            engagement=int(_finite(data.get("engagement")) or 0),
-            engagement_weighted_score=float(data.get("engagement_weighted_score") or 0.0),
-            top_posts=tuple(str(p) for p in posts),
+            unique_authors=_as_int(data.get("unique_authors")),
+            engagement=_as_int(data.get("engagement")),
+            engagement_weighted_score=_as_float(data.get("engagement_weighted_score")),
+            top_posts=_as_str_tuple(data.get("top_posts")),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -389,13 +413,15 @@ class Provenance:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Provenance:
         """Rebuild from :meth:`to_dict` output (the inverse of it)."""
+        data = _as_mapping(data)
+        url = data.get("url")
         return cls(
             source=str(data.get("source") or ""),
             fetched_at=_parse_dt(data.get("fetched_at")) or datetime.now(UTC),
-            url=data.get("url"),
+            url=None if url is None else str(url),
             cached=bool(data.get("cached") or False),
-            article_count=int(_finite(data.get("article_count")) or 0),
-            notes=tuple(str(n) for n in data.get("notes") or ()),
+            article_count=_as_int(data.get("article_count")),
+            notes=_as_str_tuple(data.get("notes")),
         )
 
 
@@ -419,6 +445,7 @@ class SourceErrorRecord:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SourceErrorRecord:
         """Rebuild from :meth:`to_dict` output."""
+        data = _as_mapping(data)
         return cls(
             source=str(data.get("source") or ""),
             capability=str(data.get("capability") or ""),
@@ -455,16 +482,18 @@ class RateLimitInfo:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RateLimitInfo:
         """Rebuild from :meth:`to_dict` output."""
+        data = _as_mapping(data)
         limit = _finite(data.get("limit"))
         remaining = _finite(data.get("remaining"))
+        remedy = data.get("remedy")
         return cls(
             source=str(data.get("source") or ""),
             capability=str(data.get("capability") or ""),
             message=str(data.get("message") or ""),
             retry_after=_finite(data.get("retry_after")),
-            limit=int(limit) if limit is not None else None,
-            remaining=int(remaining) if remaining is not None else None,
-            remedy=data.get("remedy"),
+            limit=_as_int(limit) if limit is not None else None,
+            remaining=_as_int(remaining) if remaining is not None else None,
+            remedy=None if remedy is None else str(remedy),
             suppressed=bool(data.get("suppressed") or False),
         )
 
@@ -482,6 +511,7 @@ class SkippedSource:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SkippedSource:
         """Rebuild from :meth:`to_dict` output."""
+        data = _as_mapping(data)
         return cls(
             source=str(data.get("source") or ""),
             reason=str(data.get("reason") or ""),
@@ -501,6 +531,7 @@ class MissingField:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> MissingField:
         """Rebuild from :meth:`to_dict` output."""
+        data = _as_mapping(data)
         return cls(
             field=str(data.get("field") or ""),
             reason=str(data.get("reason") or ""),
@@ -540,17 +571,37 @@ class DataQuality:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DataQuality:
         """Rebuild from :meth:`to_dict` output (the inverse of it)."""
+        data = _as_mapping(data)
+        provenance_raw = _as_mapping(data.get("provenance"))
         return cls(
             provenance={
-                str(k): Provenance.from_dict(v) for k, v in (data.get("provenance") or {}).items()
+                str(k): Provenance.from_dict(_as_mapping(v))
+                for k, v in provenance_raw.items()
+                if isinstance(v, Mapping)
             },
-            errors=tuple(SourceErrorRecord.from_dict(e) for e in data.get("errors") or ()),
-            rate_limited=tuple(RateLimitInfo.from_dict(r) for r in data.get("rate_limited") or ()),
-            skipped=tuple(SkippedSource.from_dict(s) for s in data.get("skipped") or ()),
-            missing=tuple(MissingField.from_dict(m) for m in data.get("missing") or ()),
-            sources_used=tuple(str(s) for s in data.get("sources_used") or ()),
-            duplicates_removed=int(_finite(data.get("duplicates_removed")) or 0),
-            articles_fetched=int(_finite(data.get("articles_fetched")) or 0),
+            errors=tuple(
+                SourceErrorRecord.from_dict(_as_mapping(e))
+                for e in _as_items(data.get("errors"))
+                if isinstance(e, Mapping)
+            ),
+            rate_limited=tuple(
+                RateLimitInfo.from_dict(_as_mapping(r))
+                for r in _as_items(data.get("rate_limited"))
+                if isinstance(r, Mapping)
+            ),
+            skipped=tuple(
+                SkippedSource.from_dict(_as_mapping(s))
+                for s in _as_items(data.get("skipped"))
+                if isinstance(s, Mapping)
+            ),
+            missing=tuple(
+                MissingField.from_dict(_as_mapping(m))
+                for m in _as_items(data.get("missing"))
+                if isinstance(m, Mapping)
+            ),
+            sources_used=_as_str_tuple(data.get("sources_used")),
+            duplicates_removed=_as_int(data.get("duplicates_removed")),
+            articles_fetched=_as_int(data.get("articles_fetched")),
         )
 
 
@@ -611,18 +662,36 @@ class SignalResult:
         resolved asset. Unknown keys are ignored, missing keys fall back to
         the dataclass defaults.
         """
-        resolved = data.get("resolved") or {}
+        data = _as_mapping(data)
+        resolved = _as_mapping(data.get("resolved"))
+        name = resolved.get("name")
         return cls(
             ticker=str(data.get("ticker") or ""),
-            vectors=[SignalVector.from_dict(v) for v in data.get("signals") or ()],
-            data_quality=DataQuality.from_dict(data.get("data_quality") or {}),
+            vectors=[
+                SignalVector.from_dict(_as_mapping(v))
+                for v in _as_items(data.get("signals"))
+                if isinstance(v, Mapping)
+            ],
+            data_quality=DataQuality.from_dict(_as_mapping(data.get("data_quality"))),
             generated_at=_parse_dt(data.get("generated_at")) or datetime.now(UTC),
             query=str(data.get("query") or ""),
-            resolved_symbol=str(resolved.get("symbol") or "") if isinstance(resolved, dict) else "",
-            resolved_name=resolved.get("name") if isinstance(resolved, dict) else None,
-            articles=tuple(NewsArticle.from_dict(a) for a in data.get("articles") or ()),
-            social_vectors=[SignalVector.from_dict(v) for v in data.get("social_signals") or ()],
-            social_posts=tuple(SocialPost.from_dict(p) for p in data.get("social_posts") or ()),
+            resolved_symbol=str(resolved.get("symbol") or ""),
+            resolved_name=None if name is None else str(name),
+            articles=tuple(
+                NewsArticle.from_dict(_as_mapping(a))
+                for a in _as_items(data.get("articles"))
+                if isinstance(a, Mapping)
+            ),
+            social_vectors=[
+                SignalVector.from_dict(_as_mapping(v))
+                for v in _as_items(data.get("social_signals"))
+                if isinstance(v, Mapping)
+            ],
+            social_posts=tuple(
+                SocialPost.from_dict(_as_mapping(p))
+                for p in _as_items(data.get("social_posts"))
+                if isinstance(p, Mapping)
+            ),
         )
 
     @classmethod
@@ -658,6 +727,7 @@ class HistoryRequest:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HistoryRequest:
         """Rebuild from :meth:`to_dict` output."""
+        data = _as_mapping(data)
         return cls(
             ticker=str(data.get("ticker") or ""),
             granularity=str(data.get("granularity") or "day"),
@@ -708,19 +778,21 @@ class HistoryCoverage:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HistoryCoverage:
         """Rebuild from :meth:`to_dict` output (the inverse of it)."""
+        data = _as_mapping(data)
+        note = data.get("note")
         return cls(
             source=str(data.get("source") or ""),
             requested_start=_parse_dt(data.get("requested_start")),
             requested_end=_parse_dt(data.get("requested_end")),
             first=_parse_dt(data.get("first")),
             last=_parse_dt(data.get("last")),
-            buckets=int(_finite(data.get("buckets")) or 0),
-            expected=int(_finite(data.get("expected")) or 0),
-            missing=int(_finite(data.get("missing")) or 0),
+            buckets=_as_int(data.get("buckets")),
+            expected=_as_int(data.get("expected")),
+            missing=_as_int(data.get("missing")),
             truncated=bool(data.get("truncated") or False),
             complete=bool(data.get("complete") or False),
-            gaps=tuple(dict(g) for g in data.get("gaps") or ()),
-            note=data.get("note"),
+            gaps=tuple(dict(g) for g in _as_items(data.get("gaps")) if isinstance(g, Mapping)),
+            note=None if note is None else str(note),
         )
 
 
@@ -757,15 +829,24 @@ class HistorySeries:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HistorySeries:
         """Rebuild from :meth:`to_dict` output (the inverse of it)."""
+        data = _as_mapping(data)
         coverage = data.get("coverage")
         provenance = data.get("provenance")
         return cls(
             source=str(data.get("source") or ""),
             ticker=str(data.get("ticker") or ""),
             granularity=str(data.get("granularity") or "day"),
-            articles=tuple(NewsArticle.from_dict(a) for a in data.get("articles") or ()),
-            coverage=HistoryCoverage.from_dict(coverage) if coverage else None,
-            provenance=Provenance.from_dict(provenance) if provenance else None,
+            articles=tuple(
+                NewsArticle.from_dict(_as_mapping(a))
+                for a in _as_items(data.get("articles"))
+                if isinstance(a, Mapping)
+            ),
+            coverage=HistoryCoverage.from_dict(_as_mapping(coverage))
+            if isinstance(coverage, Mapping)
+            else None,
+            provenance=Provenance.from_dict(_as_mapping(provenance))
+            if isinstance(provenance, Mapping)
+            else None,
         )
 
 
@@ -820,19 +901,29 @@ class HistoryResult:
         the resolved asset. Unknown keys are ignored, missing keys fall back
         to the dataclass defaults.
         """
-        resolved = data.get("resolved") or {}
+        data = _as_mapping(data)
+        resolved = _as_mapping(data.get("resolved"))
+        name = resolved.get("name")
         return cls(
             ticker=str(data.get("ticker") or ""),
             query=str(data.get("query") or ""),
             granularity=str(data.get("granularity") or "day"),
             start=_parse_dt(data.get("start")),
             end=_parse_dt(data.get("end")),
-            vectors=tuple(SignalVector.from_dict(v) for v in data.get("vectors") or ()),
-            series=tuple(HistorySeries.from_dict(s) for s in data.get("series") or ()),
-            data_quality=DataQuality.from_dict(data.get("data_quality") or {}),
+            vectors=tuple(
+                SignalVector.from_dict(_as_mapping(v))
+                for v in _as_items(data.get("vectors"))
+                if isinstance(v, Mapping)
+            ),
+            series=tuple(
+                HistorySeries.from_dict(_as_mapping(s))
+                for s in _as_items(data.get("series"))
+                if isinstance(s, Mapping)
+            ),
+            data_quality=DataQuality.from_dict(_as_mapping(data.get("data_quality"))),
             generated_at=_parse_dt(data.get("generated_at")) or datetime.now(UTC),
-            resolved_symbol=str(resolved.get("symbol") or "") if isinstance(resolved, dict) else "",
-            resolved_name=resolved.get("name") if isinstance(resolved, dict) else None,
+            resolved_symbol=str(resolved.get("symbol") or ""),
+            resolved_name=None if name is None else str(name),
         )
 
     @classmethod

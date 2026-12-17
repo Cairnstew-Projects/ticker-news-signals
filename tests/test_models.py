@@ -69,6 +69,29 @@ class TestSignalVector:
         assert vector.article_count == 7
         assert vector.novelty_flag is True
 
+    def test_from_dict_tolerates_malformed_shapes_and_non_finite_numbers(self) -> None:
+        vector = SignalVector.from_dict(
+            {
+                "sentiment_score": "nan",
+                "article_count": "not-an-int",
+                "sources": 123,
+            }
+        )
+        assert vector.sentiment_score == 0.0
+        assert vector.article_count == 0
+        assert vector.sources == ()
+
+        result = SignalResult.from_dict(
+            {
+                "signals": "not-a-list",
+                "articles": [123],
+                "data_quality": {"errors": [123], "provenance": []},
+            }
+        )
+        assert result.vectors == []
+        assert result.articles == ()
+        assert result.data_quality.errors == ()
+
 
 class TestNewsArticle:
     def test_from_gnews_string_publisher(self) -> None:

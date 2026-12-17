@@ -179,6 +179,14 @@ class TestArticlesInWindow:
         with pytest.raises(ValueError):
             pipeline.articles_in_window([], hours=-1, end=NOW)
 
+    def test_fetch_result_rejects_negative_lookback_and_max_results(self) -> None:
+        import pytest
+
+        with pytest.raises(ValueError, match="lookback_hours"):
+            pipeline.fetch_result("ETH/USD", lookback_hours=-1, now=NOW, providers=())
+        with pytest.raises(ValueError, match="max_results"):
+            pipeline.fetch_result("ETH/USD", max_results=-1, now=NOW, providers=())
+
 
 class TestFeedPeriodSizing:
     def test_sizes_from_lookback(self) -> None:

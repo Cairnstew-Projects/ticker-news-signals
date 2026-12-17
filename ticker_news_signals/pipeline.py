@@ -48,6 +48,7 @@ from .models import (
 from .providers import GNewsProvider, NewsProvider, ProviderContext, registry, select
 from .quality import dedupe_errors, dedupe_missing, dedupe_throttled
 from .reconcile import DedupeResult, dedupe, sentiment_dispersion
+from .redaction import redact_sensitive
 from .resolve import ResolvedTicker, resolve_ticker
 from .sentiment import score_batch_detail
 from .social import aggregate_social, dedupe_posts
@@ -220,7 +221,10 @@ def _prepare_providers(
         except Exception as exc:  # a broken provider must not sink the run
             prepared.setup_errors.append(_setup_error(cls.name, "available", exc))
             prepared.skipped.append(
-                SkippedSource(source=cls.name, reason=f"availability check failed: {exc}")
+                SkippedSource(
+                    source=cls.name,
+                    reason=redact_sensitive(f"availability check failed: {exc}"),
+                )
             )
             continue
         if not ok:
@@ -240,7 +244,10 @@ def _prepare_providers(
             # provider is skipped; the remaining sources still run.
             prepared.setup_errors.append(_setup_error(cls.name, "setup", exc))
             prepared.skipped.append(
-                SkippedSource(source=cls.name, reason=f"initialisation failed: {exc}")
+                SkippedSource(
+                    source=cls.name,
+                    reason=redact_sensitive(f"initialisation failed: {exc}"),
+                )
             )
             continue
         prepared.contexts[cls.name] = context
@@ -327,12 +334,20 @@ def fetch_result(
         Social posts are collected into :attr:`SignalResult.social_posts`; the
         weighted social vectors are produced by the social aggregation slice.
     """
+    if lookback_hours < 0:
+        raise ValueError(f"lookback_hours must be >= 0, got {lookback_hours}")
+    if max_results is not None and max_results < 0:
+        raise ValueError(f"max_results must be >= 0, got {max_results}")
     base_config = config or Config.from_env()
     config = base_config.with_overrides(
         lookback_hours=lookback_hours,
         max_results=max_results,
         period=_feed_period(base_config, lookback_hours),
     )
+    if config.max_results < 0:
+        raise ValueError(f"max_results must be >= 0, got {config.max_results}")
+    if config.social_max_results < 0:
+        raise ValueError(f"social_max_results must be >= 0, got {config.social_max_results}")
     asset = resolve_ticker(ticker)
     current = ensure_utc(now_utc() if now is None else now)
     cutoff = current - timedelta(hours=lookback_hours)
@@ -564,7 +579,7 @@ def _setup_error(source: str, capability: str, exc: BaseException) -> SourceErro
         source=source,
         capability=capability,
         exception_type=type(exc).__name__,
-        message=str(exc) or repr(exc),
+        message=redact_sensitive(str(exc) or repr(exc)),
     )
 
 

@@ -222,6 +222,13 @@ def _emit_json(payload: object, pretty: bool = False) -> None:
 # --------------------------------------------------------------------------- commands
 
 
+def _csv_items(value: str | None) -> tuple[str, ...]:
+    """Split a comma-separated CLI value into non-empty, stripped items."""
+    if not value:
+        return ()
+    return tuple(item.strip() for item in value.split(",") if item.strip())
+
+
 def _config_from_args(args: argparse.Namespace):
     from ticker_news_signals.config import Config
 
@@ -230,20 +237,18 @@ def _config_from_args(args: argparse.Namespace):
     if args.no_cache:
         overrides["cache_enabled"] = False
     if getattr(args, "sources", None):
-        overrides["sources"] = tuple(s.strip() for s in args.sources.split(",") if s.strip())
+        overrides["sources"] = _csv_items(args.sources)
     if getattr(args, "social", False):
         overrides["social_enabled"] = True
     if getattr(args, "social_sources", None):
-        overrides["social_sources"] = tuple(
-            s.strip() for s in args.social_sources.split(",") if s.strip()
-        )
+        overrides["social_sources"] = _csv_items(args.social_sources)
     if getattr(args, "sentiment", None):
         overrides["sentiment_backend"] = args.sentiment
     return config.with_overrides(**overrides)
 
 
 def _tickers(args: argparse.Namespace) -> list[str]:
-    return [t.strip() for t in args.ticker.split(",") if t.strip()]
+    return list(_csv_items(args.ticker))
 
 
 def cmd_pull(args: argparse.Namespace) -> None:
@@ -305,28 +310,25 @@ def cmd_pull(args: argparse.Namespace) -> None:
                 _emit_json(record, pretty=False)
 
 
-def _envelope(results: list) -> dict:
-    """A self-describing pretty envelope for one or more results."""
+def _envelope_for(key: str, results: list) -> dict:
     from ticker_news_signals.export import SCHEMA_VERSION
     from ticker_news_signals.utils import now_utc
 
     return {
         "schema": SCHEMA_VERSION,
         "exported_at": now_utc().isoformat(),
-        "results": [r.to_dict() for r in results],
+        key: [r.to_dict() for r in results],
     }
+
+
+def _envelope(results: list) -> dict:
+    """A self-describing pretty envelope for one or more results."""
+    return _envelope_for("results", results)
 
 
 def _history_envelope(results: list) -> dict:
     """A self-describing pretty envelope for one or more history results."""
-    from ticker_news_signals.export import SCHEMA_VERSION
-    from ticker_news_signals.utils import now_utc
-
-    return {
-        "schema": SCHEMA_VERSION,
-        "exported_at": now_utc().isoformat(),
-        "history": [r.to_dict() for r in results],
-    }
+    return _envelope_for("history", results)
 
 
 def _records(results: list, *, extended: bool, social: bool = False) -> list[dict]:
@@ -374,7 +376,7 @@ def cmd_history(args: argparse.Namespace) -> None:
 
     config = _config_from_args(args)
     if args.sources:
-        wanted = tuple(s.strip() for s in args.sources.split(",") if s.strip())
+        wanted = _csv_items(args.sources)
         try:
             providers = tuple(get_provider(name) for name in wanted)
         except KeyError as exc:
@@ -389,7 +391,7 @@ def cmd_history(args: argparse.Namespace) -> None:
         print("error: --from must be <= --to", file=sys.stderr)
         raise SystemExit(1)
 
-    tickers = [t.strip() for t in args.ticker.split(",") if t.strip()]
+    tickers = list(_csv_items(args.ticker))
     results = [
         fetch_history(
             ticker,

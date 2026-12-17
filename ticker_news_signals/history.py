@@ -49,6 +49,7 @@ from .providers import NewsProvider, ProviderContext
 from .providers.wayback import WaybackProvider
 from .quality import dedupe_errors, dedupe_missing, dedupe_throttled
 from .reconcile import dedupe, sentiment_dispersion
+from .redaction import redact_sensitive
 from .resolve import ResolvedTicker, resolve_ticker
 from .sentiment import score_batch
 from .utils import (
@@ -151,10 +152,16 @@ class HistoryRunner:
             try:
                 ok, reason = cls.available(config)
             except Exception as exc:
+                message = redact_sensitive(str(exc) or repr(exc))
                 setup_errors.append(
-                    SourceErrorRecord(cls.name, "available", type(exc).__name__, str(exc))
+                    SourceErrorRecord(cls.name, "available", type(exc).__name__, message)
                 )
-                skipped.append(SkippedSource(source=cls.name, reason=f"availability failed: {exc}"))
+                skipped.append(
+                    SkippedSource(
+                        source=cls.name,
+                        reason=redact_sensitive(f"availability failed: {message}"),
+                    )
+                )
                 continue
             if not ok:
                 skipped.append(SkippedSource(source=cls.name, reason=reason or "unavailable"))
@@ -168,10 +175,16 @@ class HistoryRunner:
                 )
                 instance = cls(context)
             except Exception as exc:
+                message = redact_sensitive(str(exc) or repr(exc))
                 setup_errors.append(
-                    SourceErrorRecord(cls.name, "setup", type(exc).__name__, str(exc))
+                    SourceErrorRecord(cls.name, "setup", type(exc).__name__, message)
                 )
-                skipped.append(SkippedSource(source=cls.name, reason=f"init failed: {exc}"))
+                skipped.append(
+                    SkippedSource(
+                        source=cls.name,
+                        reason=redact_sensitive(f"init failed: {message}"),
+                    )
+                )
                 continue
             contexts[cls.name] = context
             instances[cls.name] = instance

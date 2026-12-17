@@ -21,7 +21,6 @@ import json
 import logging
 import logging.handlers
 import os
-import re
 import stat
 import sys
 import traceback
@@ -29,94 +28,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
-# ---------------------------------------------------------------------------
-# Sensitive-data patterns
-# ---------------------------------------------------------------------------
-
-# Each entry is a compiled regex.  The redaction filter replaces matched spans
-# with ``[REDACTED]``.  Patterns are ordered so that more-specific ones run
-# first.  GNews needs no API key today, but a subscription key or a long
-# opaque token would still be masked if one is ever added.
-_SENSITIVE_PATTERNS: list[re.Pattern[str]] = [
-    re.compile(r"(?i)(api[_-]?secret)\s*[=:]\s*\S+"),
-    re.compile(r"(?i)(api[_-]?key)\s*[=:]\s*\S+"),
-    re.compile(r"(?i)(BEARER)\s+[A-Za-z0-9._~+/=-]+"),
-    re.compile(r"(?i)(token|secret)\s*[=:]\s*\S+"),
-    re.compile(r"\b[A-Za-z0-9_-]{40,}\b"),
-]
-
-# ---------------------------------------------------------------------------
-# Redaction filter
-# ---------------------------------------------------------------------------
-
-# Fields on LogRecord that are set by logging internals — never extra data.
-_LOG_RECORD_BUILTINS = frozenset(
-    logging.LogRecord(
-        "",
-        0,
-        "",
-        0,
-        "",
-        (),
-        None,
-    ).__dict__.keys()
+from .redaction import (
+    _LOG_RECORD_BUILTINS,
+    RedactionFilter,
+    redact_sensitive,
+    redact_value,
 )
-
-
-class RedactionFilter(logging.Filter):
-    """Log filter that masks sensitive data in messages, exc_info, and ``extra``.
-
-    The filter operates on the *formatted* record (``record.getMessage()``)
-    and on exception text / tracebacks so that secrets never reach the
-    output.  It mutates the record in place so downstream handlers see
-    clean text.
-    """
-
-    _PASSWORD_PLACEHOLDER = "[REDACTED]"
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        # Scrub the main message.
-        record.msg = self._redact(record.getMessage())
-        record.args = None  # prevent double-formatting
-
-        # Generate exc_text from exc_info if the handler hasn't done so yet,
-        # then redact it.  (Python's Formatter normally sets exc_text, but
-        # filters run *before* the formatter.)
-        if record.exc_info and record.exc_info[0] is not None:
-            if record.exc_text is None:
-                record.exc_text = "".join(traceback.format_exception(*record.exc_info))
-            record.exc_text = self._redact(record.exc_text)
-
-        if record.stack_info is not None:
-            record.stack_info = self._redact(record.stack_info)
-
-        # Scrub any string values in extra fields that made it onto the record.
-        for key in list(vars(record)):
-            if key in _LOG_RECORD_BUILTINS or key.startswith("_"):
-                continue
-            val = getattr(record, key, None)
-            setattr(record, key, self._redact_value(val))
-
-        return True
-
-    def _redact_value(self, val: Any) -> Any:
-        """Recursively redact sensitive data in a value."""
-        if isinstance(val, str):
-            return self._redact(val)
-        if isinstance(val, (list, tuple)):
-            return type(val)(self._redact_value(v) for v in val)
-        if isinstance(val, dict):
-            return {k: self._redact_value(v) for k, v in val.items()}
-        return val
-
-    @classmethod
-    def _redact(cls, text: str) -> str:
-        if not text:
-            return text
-        for pattern in _SENSITIVE_PATTERNS:
-            text = pattern.sub("[REDACTED]", text)
-        return text
-
 
 # ---------------------------------------------------------------------------
 # Structured JSON formatter
@@ -186,7 +103,7 @@ class StructuredJsonFormatter(logging.Formatter):
                 exc_doc["traceback"] = tb_text
             doc["exception"] = exc_doc
 
-        return json.dumps(doc, ensure_ascii=False, default=str)
+        return json.dumps(redact_value(doc), ensure_ascii=False, default=str)
 
 
 def _json_safe(val: Any) -> Any:
@@ -228,7 +145,7 @@ class HumanReadableFormatter(logging.Formatter):
         line = f"[{ts}] {level} {name}  {msg}"
         if record.exc_info and record.exc_info[0] is not None:
             line += f"  ({record.exc_info[0].__name__}: {record.exc_info[1]})"
-        return line
+        return redact_sensitive(line)
 
 
 # ---------------------------------------------------------------------------
