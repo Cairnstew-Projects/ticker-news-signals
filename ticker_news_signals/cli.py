@@ -135,6 +135,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_pull)
 
     p = sub.add_parser("sources", help="list configured news sources and their availability")
+    p.add_argument(
+        "--json",
+        action="store_true",
+        help="emit provider availability as a JSON document instead of a table",
+    )
     p.set_defaults(func=cmd_sources)
 
     p = sub.add_parser(
@@ -438,25 +443,50 @@ def cmd_history(args: argparse.Namespace) -> None:
                 _emit_json(record, pretty=False)
 
 
-def cmd_sources(args: argparse.Namespace) -> None:
-    from ticker_news_signals.config import Config
+def _sources_payload(config) -> dict:
     from ticker_news_signals.history import HISTORY_PROVIDERS
     from ticker_news_signals.providers import registry
 
-    config = Config.from_env()
-    print(f"{'source':<14} {'available':<10} {'rpm':<5} capabilities")
-    print("-" * 60)
+    rows = []
     for cls in (*registry(), *HISTORY_PROVIDERS):
         ok, reason = cls.available(config)
-        status = "yes" if ok else "no"
-        caps = ",".join(sorted(str(c) for c in cls.supports))
-        print(f"{cls.name:<14} {status:<10} {cls.rate_limit_rpm(config):<5} {caps}")
-        if not ok:
-            print(f"{'':<14} reason: {reason}")
+        rows.append(
+            {
+                "name": cls.name,
+                "available": ok,
+                "reason": reason,
+                "rpm": cls.rate_limit_rpm(config),
+                "capabilities": sorted(str(c) for c in cls.supports),
+            }
+        )
+    return {
+        "sources": rows,
+        "selected": list(config.sources),
+        "rss_feeds": [f.name for f in config.rss_feeds],
+    }
+
+
+def cmd_sources(args: argparse.Namespace) -> None:
+    from ticker_news_signals.config import Config
+
+    config = Config.from_env()
+    payload = _sources_payload(config)
+    if args.json:
+        _emit_json(payload, pretty=True)
+        return
+
+    print(f"{'source':<14} {'available':<10} {'rpm':<5} capabilities")
+    print("-" * 60)
+    for row in payload["sources"]:
+        status = "yes" if row["available"] else "no"
+        caps = ",".join(row["capabilities"])
+        print(f"{row['name']:<14} {status:<10} {row['rpm']:<5} {caps}")
+        if not row["available"]:
+            print(f"{'':<14} reason: {row['reason']}")
     print()
-    print(f"selected: {', '.join(config.sources) if config.sources else 'all available'}")
-    if config.rss_feeds:
-        print(f"rss feeds: {', '.join(f.name for f in config.rss_feeds)}")
+    print(f"selected: {', '.join(payload['selected']) if payload['selected'] else 'all available'}")
+    if payload["rss_feeds"]:
+        print(f"rss feeds: {', '.join(payload['rss_feeds'])}")
 
 
 def cmd_cache(args: argparse.Namespace) -> None:

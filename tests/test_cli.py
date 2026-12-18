@@ -73,6 +73,19 @@ class TestSourcesCommand:
         assert RssProvider.name in captured
         assert "cryptopanic" in captured
 
+    def test_json_lists_structured_providers(self, capsys) -> None:
+        exit_code = cli.main(["--no-log-file", "sources", "--json"])
+        assert exit_code == 0
+        payload = json.loads(capsys.readouterr().out)
+        by_name = {row["name"]: row for row in payload["sources"]}
+        assert by_name["gnews"]["available"] is True
+        assert by_name["gnews"]["reason"] is None
+        assert "news" in by_name["gnews"]["capabilities"]
+        assert by_name["wayback"]["capabilities"] == ["history"]
+        assert isinstance(payload["selected"], list)
+        assert isinstance(payload["rss_feeds"], list)
+        assert payload["rss_feeds"]
+
 
 class TestCacheCommand:
     def test_stats_on_missing_file(self, tmp_path) -> None:
