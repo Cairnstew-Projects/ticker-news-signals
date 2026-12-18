@@ -1,0 +1,68 @@
+name: opencode scheduled
+
+# Explicit daily schedule for this repository's productive model work
+# (implement/feature, harden/verify and weekly docs). The schedule is visible
+# in this repository-owned file and calls the defaults router with fixed
+# explicit task/mode inputs; the event caller opencode-ci.yml has no crons.
+# See opencode-ci docs/runbook.md for the explicit-schedule allowlist.
+
+on:
+  schedule:
+    - cron: "49 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+  id-token: write
+
+concurrency:
+  group: opencode-scheduled
+  cancel-in-progress: false
+
+jobs:
+  opencode:
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@main
+    secrets: inherit
+    with:
+      task: daily
+      mode: apply
+      enable-implement: true
+      implement-template: "feature"
+      oidc-client-id: "sk_f59bb5b6-8a53-4604-86f1-79016403ee75"
+      pr-oidc-client-id: "sk_f59bb5b6-8a53-4604-86f1-79016403ee75"
+      pr-environment: "pr-review"
+      setup-python: "3.12"
+      setup-uv: false
+      setup: |
+        pip install -e ".[dev]"
+      checks: |
+        ruff check ticker_news_signals/ cli.py tests/ examples/ tools/
+        ruff format --check ticker_news_signals/ cli.py tests/ examples/ tools/
+        pyright ticker_news_signals
+        python tools/build_notebook.py
+        python -c "import nbformat; nbformat.read('notebooks/pipeline.ipynb', as_version=4)"
+        python -m pytest -q
+      add-paths: |
+        ticker_news_signals
+        cli.py
+        tests
+        examples
+        tools
+        notebooks
+        pyproject.toml
+        flake.nix
+        flake.lock
+        README.md
+        INTEGRATION.md
+        .env.example
+        .gitignore
+      context: |
+        README.md
+        AGENTS.md
+        pyproject.toml
+      harden-anchor: "2026-12-13"
+      docs-cadence: weekly
+      docs-day: Thursday
