@@ -199,6 +199,7 @@ ticker-news-signals history --ticker BTC --granularity hour --from 2026-01-08 --
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --markdown
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --output history.jsonl --append
 ticker-news-signals sources                                # providers + availability + rpm
+ticker-news-signals sources --json                         # same, as a JSON document
 ticker-news-signals cache stats                            # disk-cache size / bounds (prune, clear, vacuum)
 ticker-news-signals version
 ```
