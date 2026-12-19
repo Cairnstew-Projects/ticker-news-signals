@@ -27,9 +27,8 @@ from ..capabilities import Capability
 from ..config import Config
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
-from ..utils import strip_html
 from .base import NewsProvider
-from .feed import entry_published, feedparser, read_feed
+from .feed import article_from_entry, feedparser, read_feed
 
 #: Bing's news-search RSS endpoint. ``format=rss`` is the keyless switch.
 SEARCH_URL = "https://www.bing.com/news/search"
@@ -80,22 +79,15 @@ class BingNewsProvider(NewsProvider):
         feed_title = str(parsed.feed.get("title") or "Bing News")
         articles: list[NewsArticle] = []
         for entry in entries[:_MAX_ENTRIES]:
-            title = str(entry.get("title") or "").strip()
-            if not title:
-                continue
-            description = strip_html(str(entry.get("summary") or entry.get("description") or ""))
-            if asset is not None and not asset.matches(f"{title} {description}"):
-                continue
-            articles.append(
-                NewsArticle(
-                    title=title,
-                    description=description,
-                    published_date=entry_published(entry),
-                    url=str(entry.get("link") or "").strip(),
-                    publisher=str(entry.get("source") or feed_title),
-                    source=self.name,
-                )
+            article = article_from_entry(
+                entry,
+                source=self.name,
+                publisher=str(entry.get("source") or feed_title),
+                asset=asset,
             )
+            if article is None:
+                continue
+            articles.append(article)
             if len(articles) >= max_results:
                 break
 

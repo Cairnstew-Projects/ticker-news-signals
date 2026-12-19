@@ -319,3 +319,19 @@ class TestClientRetry:
         client.search_by_topic()
         # The gnews 0.8 section display name carries a space.
         mock_news.get_news_by_topic.assert_called_once_with("DIGITAL CURRENCIES")
+
+    def test_client_rejects_non_positive_retry_attempts(self) -> None:
+        import pytest
+
+        with (
+            patch("ticker_news_signals.client.GNews", return_value=MagicMock()),
+            pytest.raises(ValueError, match="retry_attempts"),
+        ):
+            NewsClient(retry_attempts=0)
+
+    def test_client_zero_max_results_skips_backend(self) -> None:
+        mock_news = MagicMock()
+        with patch("ticker_news_signals.client.GNews", return_value=mock_news):
+            client = NewsClient()
+        assert client.search("ETH", max_results=0) == []
+        mock_news.get_news.assert_not_called()

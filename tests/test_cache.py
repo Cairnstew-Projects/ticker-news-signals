@@ -27,6 +27,23 @@ class TestMemoryCache:
         cache.clear()
         assert cache.get("k") is None
 
+    def test_entry_limit_evicts_oldest(self) -> None:
+        cache = MemoryCache(CacheLimits(max_entries=2, max_bytes=1024 * 1024))
+        for i in range(4):
+            cache.set(f"k{i}", {"i": i}, 60)
+        assert len(cache) == 2
+        assert cache.get("k0") is None
+        assert cache.get("k1") is None
+        assert cache.get("k2") == {"i": 2}
+        assert cache.get("k3") == {"i": 3}
+
+    def test_byte_limit_evicts_oldest(self) -> None:
+        cache = MemoryCache(CacheLimits(max_entries=100, max_bytes=32))
+        cache.set("old", "x" * 40, 60)
+        cache.set("new", "y" * 10, 60)
+        assert cache.get("old") is None
+        assert cache.get("new") == "y" * 10
+
 
 class TestNullCache:
     def test_stores_nothing(self) -> None:

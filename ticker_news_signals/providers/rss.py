@@ -23,9 +23,8 @@ from ..config import FeedSpec
 from ..http import HttpClient
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
-from ..utils import strip_html
 from .base import NewsProvider, ProviderContext
-from .feed import entry_published, feedparser, read_feed
+from .feed import article_from_entry, feedparser, read_feed
 
 #: A generous ceiling on entries considered per feed before filtering; feeds can
 #: carry hundreds of items and we only want the recent tail.
@@ -103,23 +102,17 @@ class RssProvider(NewsProvider):
         )
         entries = getattr(parsed, "entries", []) or []
         articles: list[NewsArticle] = []
+        publisher = str(parsed.feed.get("title") or feed.name)
         for entry in entries[:_MAX_ENTRIES_PER_FEED]:
-            title = str(entry.get("title") or "").strip()
-            if not title:
-                continue
-            description = strip_html(str(entry.get("summary") or entry.get("description") or ""))
-            if asset is not None and not asset.matches(f"{title} {description}"):
-                continue
-            articles.append(
-                NewsArticle(
-                    title=title,
-                    description=description,
-                    published_date=entry_published(entry),
-                    url=str(entry.get("link") or "").strip(),
-                    publisher=str(parsed.feed.get("title") or feed.name),
-                    source=feed.provenance_source(),
-                )
+            article = article_from_entry(
+                entry,
+                source=feed.provenance_source(),
+                publisher=publisher,
+                asset=asset,
             )
+            if article is None:
+                continue
+            articles.append(article)
             if len(articles) >= max_results:
                 break
 

@@ -41,9 +41,9 @@ from ..capabilities import Capability
 from ..config import Config, FeedSpec
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
-from ..utils import MAX_HISTORY_BUCKETS, strip_html
+from ..utils import MAX_HISTORY_BUCKETS
 from .base import NewsProvider
-from .feed import entry_published, read_feed
+from .feed import article_from_entry, read_feed
 
 #: CDX search endpoint (keyless). ``limit`` bound per query.
 CDX_URL = "https://web.archive.org/cdx/search/cdx"
@@ -197,8 +197,15 @@ class WaybackProvider(NewsProvider):
         # rows[0] is the header ("timestamp","statuscode"); skip it.
         out: list[datetime] = []
         for row in rows[1:]:
-            if isinstance(row, list) and row and row[0].isdigit():
-                out.append(_parse_wb_ts(row[0]))
+            if not isinstance(row, list) or not row:
+                continue
+            stamp = row[0]
+            if not isinstance(stamp, str) or len(stamp) < 14 or not stamp[:14].isdigit():
+                continue
+            try:
+                out.append(_parse_wb_ts(stamp))
+            except ValueError:
+                continue
         out.sort()
         return out
 
@@ -230,23 +237,17 @@ class WaybackProvider(NewsProvider):
 
         entries = getattr(parsed, "entries", []) or []
         articles: list[NewsArticle] = []
+        publisher = str(parsed.feed.get("title") or feed.name)
         for entry in entries:
-            title = str(entry.get("title") or "").strip()
-            if not title:
-                continue
-            description = strip_html(str(entry.get("summary") or entry.get("description") or ""))
-            if not asset.matches(f"{title} {description}"):
-                continue
-            articles.append(
-                NewsArticle(
-                    title=title,
-                    description=description,
-                    published_date=entry_published(entry),
-                    url=str(entry.get("link") or "").strip(),
-                    publisher=str(parsed.feed.get("title") or feed.name),
-                    source=f"wayback:{feed.name}",
-                )
+            article = article_from_entry(
+                entry,
+                source=f"wayback:{feed.name}",
+                publisher=publisher,
+                asset=asset,
             )
+            if article is None:
+                continue
+            articles.append(article)
 
         self.ctx.record(
             f"wayback:{feed.name}:{ts}",

@@ -278,6 +278,8 @@ def cmd_pull(args: argparse.Namespace) -> None:
         args.lookback_hours if args.lookback_hours is not None else config.lookback_hours
     )
     tickers = _tickers(args)
+    if not tickers:
+        raise ValueError("--ticker must name at least one ticker")
     results = [
         fetch_result(ticker, lookback_hours=lookback_hours, config=config) for ticker in tickers
     ]
@@ -404,6 +406,8 @@ def cmd_history(args: argparse.Namespace) -> None:
         raise SystemExit(1)
 
     tickers = list(_csv_items(args.ticker))
+    if not tickers:
+        raise ValueError("--ticker must name at least one ticker")
     results = [
         fetch_history(
             ticker,

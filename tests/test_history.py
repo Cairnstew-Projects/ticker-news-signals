@@ -154,6 +154,11 @@ class TestHistoryCoverage:
 
 
 class TestHistoryRunner:
+    def test_requires_bounded_window(self) -> None:
+        config = Config(cache_enabled=False)
+        with pytest.raises(ValueError, match="both start and end"):
+            fetch_history("ETH", granularity="day", config=config)
+
     def test_rejects_reversed_window(self) -> None:
         config = Config(cache_enabled=False)
         with pytest.raises(ValueError, match="start must be <= end"):

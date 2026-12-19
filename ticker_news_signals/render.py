@@ -185,6 +185,18 @@ def sources_table(result: SignalResult, *, indent: str = "") -> str:
     return table(["key", "source", "articles", "cached", "url"], rows, indent=indent)
 
 
+def _coverage_line(series: Any, *, indent: str = "") -> str:
+    cov = series.coverage
+    if cov is None:
+        return f"{indent}- {series.source}: —"
+    complete = "complete" if cov.complete else f"{cov.buckets}/{cov.expected} buckets"
+    return (
+        f"{indent}- {series.source}: {complete}"
+        + (f" ({cov.first} .. {cov.last})" if cov.first else "")
+        + (f" — {cov.note}" if cov.note else "")
+    )
+
+
 def render_history_report(result: Any, *, indent: str = "") -> str:
     """Human report for a :class:`HistoryResult`: buckets + per-source coverage."""
     from .models import HistoryResult
@@ -218,16 +230,7 @@ def render_history_report(result: Any, *, indent: str = "") -> str:
     if result.series:
         lines += ["", f"{indent}## Source coverage"]
         for series in result.series:
-            cov = series.coverage
-            if cov is None:
-                lines.append(f"{indent}- {series.source}: —")
-                continue
-            complete = "complete" if cov.complete else f"{cov.buckets}/{cov.expected} buckets"
-            lines.append(
-                f"{indent}- {series.source}: {complete}"
-                + (f" ({cov.first} .. {cov.last})" if cov.first else "")
-                + (f" — {cov.note}" if cov.note else "")
-            )
+            lines.append(_coverage_line(series, indent=indent))
 
     quality_text = quality_block(result, indent=indent)
     if quality_text.strip():
@@ -267,16 +270,7 @@ def render_history_markdown(result: Any) -> str:
     if result.series:
         lines += ["", "## Source coverage"]
         for series in result.series:
-            cov = series.coverage
-            if cov is None:
-                lines.append(f"- {series.source}: —")
-                continue
-            complete = "complete" if cov.complete else f"{cov.buckets}/{cov.expected} buckets"
-            lines.append(
-                f"- {series.source}: {complete}"
-                + (f" ({cov.first} .. {cov.last})" if cov.first else "")
-                + (f" — {cov.note}" if cov.note else "")
-            )
+            lines.append(_coverage_line(series))
 
     quality = result.data_quality
     if quality.errors or quality.rate_limited or quality.skipped or quality.missing:

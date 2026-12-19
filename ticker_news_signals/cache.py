@@ -19,9 +19,12 @@ import json
 import sqlite3
 import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
+
+from .config import Config
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,18 +50,53 @@ class Cache(Protocol):
         ...
 
 
+def _payload_bytes(value: Any) -> int:
+    """Approximate payload size for bounding the in-memory cache."""
+    try:
+        return len(
+            json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+                "utf-8"
+            )
+        )
+    except (TypeError, ValueError):
+        return 0
+
+
 class MemoryCache:
-    """TTL cache guarded by a lock.
+    """TTL cache guarded by a lock and bounded by entries/bytes.
 
     The lock matters: the orchestrator fetches many sources concurrently and
-    two threads must not both miss and both fetch.
+    two threads must not both miss and both fetch. The limits keep a long-lived
+    process querying many tickers from retaining expired or unbounded entries.
     """
 
-    __slots__ = ("_data", "_lock")
+    __slots__ = ("_data", "_limits", "_lock", "_sizes", "_total_bytes")
 
-    def __init__(self) -> None:
-        self._data: dict[str, CacheEntry] = {}
+    def __init__(self, limits: CacheLimits | None = None) -> None:
+        self._data: OrderedDict[str, CacheEntry] = OrderedDict()
+        self._sizes: dict[str, int] = {}
+        self._total_bytes = 0
+        self._limits = limits if limits is not None else CacheLimits()
         self._lock = threading.Lock()
+
+    def _drop_locked(self, key: str) -> None:
+        self._data.pop(key, None)
+        self._total_bytes -= self._sizes.pop(key, 0)
+
+    def _prune_locked(self, protected_key: str | None = None) -> None:
+        now = time.monotonic()
+        for key in [key for key, entry in self._data.items() if entry.expires_at <= now]:
+            self._drop_locked(key)
+        while self._data and (
+            len(self._data) > self._limits.max_entries or self._total_bytes > self._limits.max_bytes
+        ):
+            victim = next(iter(self._data))
+            if victim == protected_key:
+                candidates = list(self._data)
+                if len(candidates) == 1:
+                    break
+                victim = candidates[1]
+            self._drop_locked(victim)
 
     def get(self, key: str) -> Any | None:
         with self._lock:
@@ -66,17 +104,25 @@ class MemoryCache:
             if entry is None:
                 return None
             if entry.expires_at <= time.monotonic():
-                self._data.pop(key, None)
+                self._drop_locked(key)
                 return None
+            self._data.move_to_end(key)
             return entry.value
 
     def set(self, key: str, value: Any, ttl: float) -> None:
         with self._lock:
+            if key in self._data:
+                self._drop_locked(key)
             self._data[key] = CacheEntry(value=value, expires_at=time.monotonic() + ttl)
+            self._sizes[key] = _payload_bytes(value)
+            self._total_bytes += self._sizes[key]
+            self._prune_locked(protected_key=key)
 
     def clear(self) -> None:
         with self._lock:
             self._data.clear()
+            self._sizes.clear()
+            self._total_bytes = 0
 
     def __len__(self) -> int:
         return len(self._data)
@@ -111,6 +157,12 @@ class CacheLimits:
 
     max_entries: int = 2000
     max_bytes: int = 10 * 1024 * 1024  # 10 MiB
+
+    def __post_init__(self) -> None:
+        if self.max_entries <= 0:
+            raise ValueError(f"max_entries must be > 0, got {self.max_entries!r}")
+        if self.max_bytes <= 0:
+            raise ValueError(f"max_bytes must be > 0, got {self.max_bytes!r}")
 
 
 def _now_ms() -> float:
@@ -317,6 +369,26 @@ class SQLiteCache:
                 return
 
 
+def build_cache(config: Config) -> Cache:
+    """Select the cache implementation the config asks for."""
+    if config.cache_path is not None:
+        return SQLiteCache(
+            config.cache_path,
+            limits=CacheLimits(
+                max_entries=config.cache_max_entries,
+                max_bytes=config.cache_max_bytes,
+            ),
+        )
+    if config.cache_enabled:
+        return MemoryCache(
+            CacheLimits(
+                max_entries=config.cache_max_entries,
+                max_bytes=config.cache_max_bytes,
+            )
+        )
+    return NullCache()
+
+
 __all__ = [
     "Cache",
     "CacheEntry",
@@ -324,4 +396,5 @@ __all__ = [
     "MemoryCache",
     "NullCache",
     "SQLiteCache",
+    "build_cache",
 ]

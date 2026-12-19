@@ -90,6 +90,30 @@ class TestBlueskyProvider:
         assert provider.ctx.provenance["bluesky:social"].article_count == 0
         http.close()
 
+    @pytest.mark.respx()
+    def test_malformed_engagement_counts_do_not_drop_post(self, respx_mock) -> None:
+        payload = {
+            "posts": [
+                {
+                    **_BLUESKY_PAYLOAD["posts"][0],
+                    "likeCount": "not-a-number",
+                    "repostCount": ["bad"],
+                    "quoteCount": {"bad": True},
+                }
+            ]
+        }
+        respx_mock.get(SEARCH_URL, params={"q": "Bitcoin", "limit": 10, "sort": "latest"}).mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        config = _fast_config()
+        http = HttpClient(config=config)
+        posts = BlueskyProvider(_ctx(config, http)).fetch_social(
+            resolve_ticker("BTC"), max_results=10
+        )
+        assert len(posts) == 1
+        assert (posts[0].likes, posts[0].reposts) == (0, 0)
+        http.close()
+
 
 _MASTODON_STATUS = {
     "id": "1",
@@ -159,4 +183,22 @@ class TestMastodonProvider:
         assert len(posts) == 1
         assert any("btc" in e.source for e in provider.ctx.errors)
         assert any("btc" in m.field for m in provider.ctx.missing)
+        http.close()
+
+    @pytest.mark.respx()
+    def test_malformed_engagement_counts_do_not_drop_status(self, respx_mock) -> None:
+        status = {**_MASTODON_STATUS, "favourites_count": {"bad": 1}, "replies_count": "nope"}
+        respx_mock.get("https://mastodon.test/api/v1/timelines/tag/btc", params={"limit": 10}).mock(
+            return_value=httpx.Response(200, json=[status])
+        )
+        respx_mock.get(
+            "https://mastodon.test/api/v1/timelines/tag/bitcoin", params={"limit": 10}
+        ).mock(return_value=httpx.Response(200, json=[]))
+        config = _fast_config(mastodon_instances=("mastodon.test",))
+        http = HttpClient(config=config)
+        posts = MastodonProvider(_ctx(config, http)).fetch_social(
+            resolve_ticker("BTC"), max_results=10
+        )
+        assert len(posts) == 1
+        assert (posts[0].likes, posts[0].replies) == (0, 0)
         http.close()

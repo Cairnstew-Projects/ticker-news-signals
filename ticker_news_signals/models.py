@@ -76,6 +76,14 @@ def _as_float(value: Any, default: float = 0.0) -> float:
     return default if number is None else number
 
 
+def _canonical_url(url: str) -> str:
+    """Lower-case a URL and strip query/fragment/trailing slash for dedupe."""
+    url = url.strip().lower()
+    if not url:
+        return ""
+    return url.split("#", 1)[0].split("?", 1)[0].rstrip("/")
+
+
 def _as_str_tuple(value: Any) -> tuple[str, ...]:
     if isinstance(value, str):
         return (value,)
@@ -139,14 +147,12 @@ class NewsArticle:
     @property
     def dedupe_key(self) -> str:
         """Cross-source identity: canonical URL, falling back to a normalised title."""
-        url = self.url.strip().lower()
+        # Strip the query/fragment so the same story shared with tracking
+        # parameters across feeds collapses to one article.
+        url = _canonical_url(self.url)
         if url:
-            # Strip the query/fragment so the same story shared with tracking
-            # parameters across feeds collapses to one article.
-            url = url.split("#", 1)[0].split("?", 1)[0].rstrip("/")
             return url
-        title = " ".join(self.title.lower().split())
-        return title
+        return " ".join(self.title.lower().split())
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-ready dict (always string leaves)."""
@@ -223,9 +229,8 @@ class SocialPost:
         Cross-platform copies are intentionally *not* collapsed — the number
         of platforms carrying a story is itself a signal.
         """
-        url = self.url.strip().lower()
+        url = _canonical_url(self.url)
         if url:
-            url = url.split("#", 1)[0].split("?", 1)[0].rstrip("/")
             return f"{self.platform}:{url}"
         return f"{self.platform}:{' '.join(self.text.lower().split())}"
 

@@ -284,11 +284,40 @@ class Config:
     mastodon_instances: tuple[str, ...] = ("mastodon.social",)
 
     # Optional credentials (absent => provider skipped with a reason).
-    cryptopanic_token: str | None = None
-    x_bearer_token: str | None = None
+    cryptopanic_token: str | None = field(default=None, repr=False)
+    x_bearer_token: str | None = field(default=None, repr=False)
 
     extra: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     """Free-form provider-specific settings; used by tests and embedders."""
+
+    def __post_init__(self) -> None:
+        non_negative = {
+            "max_results": self.max_results,
+            "lookback_hours": self.lookback_hours,
+            "novelty_minutes": self.novelty_minutes,
+            "max_retries": self.max_retries,
+            "retry_base_delay": self.retry_base_delay,
+            "retry_max_delay": self.retry_max_delay,
+            "retry_max_after": self.retry_max_after,
+            "cache_ttl": self.cache_ttl,
+            "social_max_results": self.social_max_results,
+            "social_cache_ttl": self.social_cache_ttl,
+            "social_novelty_minutes": self.social_novelty_minutes,
+            "social_max_posts_per_author": self.social_max_posts_per_author,
+        }
+        positive = {
+            "timeout": self.timeout,
+            "max_response_bytes": self.max_response_bytes,
+            "rate_limit_rpm": self.rate_limit_rpm,
+            "cache_max_entries": self.cache_max_entries,
+            "cache_max_bytes": self.cache_max_bytes,
+        }
+        for name, value in non_negative.items():
+            if value < 0:
+                raise ValueError(f"{name} must be >= 0, got {value!r}")
+        for name, value in positive.items():
+            if value <= 0:
+                raise ValueError(f"{name} must be > 0, got {value!r}")
 
     @classmethod
     def from_env(cls, **overrides: Any) -> Config:

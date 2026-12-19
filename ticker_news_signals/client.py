@@ -77,6 +77,12 @@ class NewsClient:
         self.max_results = int(max_results)
         self.retry_attempts = int(retry_attempts)
         self.retry_backoff = float(retry_backoff)
+        if self.max_results < 0:
+            raise ValueError(f"max_results must be >= 0, got {self.max_results!r}")
+        if self.retry_attempts < 1:
+            raise ValueError(f"retry_attempts must be >= 1, got {self.retry_attempts!r}")
+        if self.retry_backoff < 0:
+            raise ValueError(f"retry_backoff must be >= 0, got {self.retry_backoff!r}")
 
         candidates: dict[str, Any] = {
             "language": language,
@@ -129,7 +135,13 @@ class NewsClient:
         **meta: Any,
     ) -> list[NewsArticle]:
         """Run a backend call with retry, then normalise the raw entries."""
-        self._backend.max_results = int(max_results)
+        max_results = int(max_results)
+        if max_results < 0:
+            raise ValueError(f"max_results must be >= 0, got {max_results!r}")
+        if max_results == 0:
+            return []
+        self._backend.max_results = max_results
+        raw: list[Any] = []
         last_exc: Exception | None = None
         for attempt in range(self.retry_attempts):
             try:

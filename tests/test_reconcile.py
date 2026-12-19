@@ -62,6 +62,12 @@ class TestDispersion:
 
 
 class TestResolve:
+    def test_blank_ticker_is_rejected(self) -> None:
+        import pytest
+
+        with pytest.raises(ValueError, match="empty"):
+            resolve_ticker("   ")
+
     def test_normalises_pair_spellings(self) -> None:
         expected: dict[str, str] = {
             "ETH/USD": "ETH_USD",

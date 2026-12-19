@@ -19,7 +19,7 @@ from typing import Any, ClassVar
 from ..capabilities import Capability
 from ..models import SocialPost
 from ..resolve import ResolvedTicker
-from ..utils import strip_html
+from ..utils import safe_count, strip_html
 from .base import NewsProvider
 
 #: Per-request status ceiling accepted by the public timeline endpoint.
@@ -106,10 +106,10 @@ class MastodonProvider(NewsProvider):
                             text=text,
                             url=str(entry.get("url") or ""),
                             posted_at=str(entry.get("created_at") or ""),
-                            likes=int(entry.get("favourites_count") or 0),
-                            reposts=int(entry.get("reblogs_count") or 0)
-                            + int(entry.get("quotes_count") or 0),
-                            replies=int(entry.get("replies_count") or 0),
+                            likes=safe_count(entry.get("favourites_count")),
+                            reposts=safe_count(entry.get("reblogs_count"))
+                            + safe_count(entry.get("quotes_count")),
+                            replies=safe_count(entry.get("replies_count")),
                             lang=str(entry.get("language") or ""),
                         )
                     )

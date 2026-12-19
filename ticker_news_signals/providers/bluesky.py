@@ -17,6 +17,7 @@ from typing import Any, ClassVar
 from ..capabilities import Capability
 from ..models import SocialPost
 from ..resolve import ResolvedTicker
+from ..utils import safe_count
 from .base import NewsProvider
 
 #: Public AppView search endpoint (no auth required).
@@ -98,9 +99,10 @@ class BlueskyProvider(NewsProvider):
                     text=text,
                     url=_post_url(handle, uri),
                     posted_at=str(record.get("createdAt") or entry.get("indexedAt") or ""),
-                    likes=int(entry.get("likeCount") or 0),
-                    reposts=int(entry.get("repostCount") or 0) + int(entry.get("quoteCount") or 0),
-                    replies=int(entry.get("replyCount") or 0),
+                    likes=safe_count(entry.get("likeCount")),
+                    reposts=safe_count(entry.get("repostCount"))
+                    + safe_count(entry.get("quoteCount")),
+                    replies=safe_count(entry.get("replyCount")),
                     lang=_lang(record),
                 )
             )
