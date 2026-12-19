@@ -21,35 +21,30 @@ borrowed from the live pipeline:
 
 from __future__ import annotations
 
-import contextlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
-from .cache import SQLiteCache
+from .cache import SQLiteCache, build_cache
 from .capabilities import Capability
 from .config import Config
-from .http import HttpClient, RateLimiter
+from .http import HttpClient
 from .logging_config import log_event
 from .models import (
-    DataQuality,
     HistoryCoverage,
     HistoryRequest,
     HistoryResult,
     HistorySeries,
-    MissingField,
     NewsArticle,
-    Provenance,
     SignalVector,
     SkippedSource,
     SourceErrorRecord,
 )
-from .pipeline import build_cache
 from .providers import NewsProvider, ProviderContext
+from .providers.setup import close_providers, setup_provider
 from .providers.wayback import WaybackProvider
-from .quality import dedupe_errors, dedupe_missing, dedupe_throttled
+from .quality import build_quality
 from .reconcile import dedupe, sentiment_dispersion
-from .redaction import redact_sensitive
 from .resolve import ResolvedTicker, resolve_ticker
 from .sentiment import score_batch
 from .utils import (
@@ -77,7 +72,10 @@ def _as_dt(value) -> datetime | None:
     if isinstance(value, str):
         return iso_to_dt(value)
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(float(value), tz=UTC)
+        try:
+            return datetime.fromtimestamp(float(value), tz=UTC)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ValueError(f"cannot interpret history bound {value!r}") from exc
     raise ValueError(f"cannot interpret history bound {value!r}")
 
 
@@ -136,10 +134,11 @@ class HistoryRunner:
         started = ensure_utc(now_val)
 
         _bucket_start(started, request.granularity)  # validate granularity up front
-        if request.start is not None and request.end is not None:
-            if request.start > request.end:
-                raise ValueError("history start must be <= end")
-            _bucket_times(request.start, request.end, request.granularity)  # bound the window
+        if request.start is None or request.end is None:
+            raise ValueError("history requires both start and end bounds")
+        if request.start > request.end:
+            raise ValueError("history start must be <= end")
+        _bucket_times(request.start, request.end, request.granularity)  # bound the window
 
         cache = build_cache(config)
         http = HttpClient(config=config)
@@ -149,45 +148,15 @@ class HistoryRunner:
         setup_errors: list[SourceErrorRecord] = []
 
         for cls in self._classes:
-            try:
-                ok, reason = cls.available(config)
-            except Exception as exc:
-                message = redact_sensitive(str(exc) or repr(exc))
-                setup_errors.append(
-                    SourceErrorRecord(cls.name, "available", type(exc).__name__, message)
-                )
-                skipped.append(
-                    SkippedSource(
-                        source=cls.name,
-                        reason=redact_sensitive(f"availability failed: {message}"),
-                    )
-                )
+            setup = setup_provider(cls, config, http=http, cache=cache)
+            if setup.setup_error is not None:
+                setup_errors.append(setup.setup_error)
+            if setup.skipped is not None:
+                skipped.append(setup.skipped)
+            if setup.context is None or setup.instance is None:
                 continue
-            if not ok:
-                skipped.append(SkippedSource(source=cls.name, reason=reason or "unavailable"))
-                continue
-            try:
-                context = ProviderContext(
-                    config=config,
-                    http=http.view(cls.name),
-                    cache=cache,
-                    limiter=RateLimiter(cls.rate_limit_rpm(config), name=cls.name),
-                )
-                instance = cls(context)
-            except Exception as exc:
-                message = redact_sensitive(str(exc) or repr(exc))
-                setup_errors.append(
-                    SourceErrorRecord(cls.name, "setup", type(exc).__name__, message)
-                )
-                skipped.append(
-                    SkippedSource(
-                        source=cls.name,
-                        reason=redact_sensitive(f"init failed: {message}"),
-                    )
-                )
-                continue
-            contexts[cls.name] = context
-            instances[cls.name] = instance
+            contexts[cls.name] = setup.context
+            instances[cls.name] = setup.instance
 
         raw_articles: list[NewsArticle] = []
         try:
@@ -209,9 +178,7 @@ class HistoryRunner:
                         except Exception as exc:  # recorded, never fatal
                             contexts[name].note_error(name, Capability.HISTORY, exc)
         finally:
-            for provider in instances.values():
-                with contextlib.suppress(Exception):
-                    provider.close()
+            close_providers(instances)
             http.close()
             if isinstance(cache, SQLiteCache):
                 cache.close()
@@ -220,36 +187,19 @@ class HistoryRunner:
         vectors = self._aggregate(asset, dedup.articles, request, started)
         series = self._build_series(asset, contexts, dedup.articles, request)
 
-        errors: list[SourceErrorRecord] = list(setup_errors)
-        throttled: list = []
-        missing: list[MissingField] = []
-        provenance: dict[str, Provenance] = {}
-        for context in contexts.values():
-            errors.extend(context.errors)
-            throttled.extend(context.rate_limited)
-            missing.extend(context.missing)
-            provenance.update(context.provenance)
-
-        if not vectors:
-            missing.append(
-                MissingField(
-                    field="history",
-                    reason=(
-                        "no archived headlines in the requested window "
-                        "(see data_quality.errors / skipped)"
-                    ),
-                )
-            )
-
-        quality = DataQuality(
-            provenance=provenance,
-            errors=dedupe_errors(errors),
-            rate_limited=dedupe_throttled(throttled),
-            skipped=tuple(skipped),
-            missing=dedupe_missing(missing),
-            sources_used=tuple(sorted({a.source for a in raw_articles})),
+        quality = build_quality(
+            contexts=contexts,
+            items=dedup.articles,
+            sources_by_key=dedup.sources_by_key,
             duplicates_removed=dedup.duplicates_removed,
+            skipped=skipped,
+            setup_errors=setup_errors,
             articles_fetched=len(raw_articles),
+            label="history",
+            missing=not vectors,
+            missing_reason=(
+                "no archived headlines in the requested window (see data_quality.errors / skipped)"
+            ),
         )
 
         log_event(
@@ -343,7 +293,8 @@ class HistoryRunner:
             published = [a.published_dt or request.start for a in ordered]
             if source_key.startswith("wayback:"):
                 provider_name = self._provider_for(source_key)
-                provenance = contexts.get(provider_name, {}).provenance if provider_name else {}
+                context = contexts.get(provider_name) if provider_name else None
+                provenance = context.provenance if context is not None else {}
             else:
                 provenance = {}
             coverage = build_history_coverage(

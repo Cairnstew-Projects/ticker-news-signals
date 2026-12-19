@@ -111,6 +111,24 @@ class TestEnv:
         config = Config.from_env(max_results=20)
         assert config.max_results == 20
 
+    def test_credentials_are_not_in_repr(self) -> None:
+        config = Config(cryptopanic_token="CP-SECRET", x_bearer_token="X-SECRET")
+        rendered = repr(config)
+        assert "CP-SECRET" not in rendered
+        assert "X-SECRET" not in rendered
+
+    def test_rejects_out_of_range_numeric_values(self) -> None:
+        import pytest
+
+        with pytest.raises(ValueError, match="max_retries"):
+            Config(max_retries=-1)
+        with pytest.raises(ValueError, match="timeout"):
+            Config(timeout=0)
+        with pytest.raises(ValueError, match="cache_max_entries"):
+            Config(cache_max_entries=0)
+        with pytest.raises(ValueError, match="max_results"):
+            Config(max_results=-1)
+
 
 class TestFeeds:
     def test_parse_name_url_pairs(self) -> None:

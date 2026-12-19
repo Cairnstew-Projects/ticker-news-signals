@@ -12,10 +12,12 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from ..utils import isoformat_utc, parse_article_date
+from ..models import NewsArticle
+from ..utils import isoformat_utc, parse_article_date, strip_html
 
 if TYPE_CHECKING:
     from ..http import HttpClient
+    from ..resolve import ResolvedTicker
     from .base import ProviderContext
 
 try:  # feedparser is a declared dependency; the guard keeps import failures a skip.
@@ -37,6 +39,30 @@ def entry_published(entry: Any) -> str:
         except (OverflowError, ValueError, TypeError):
             pass
     return raw
+
+
+def article_from_entry(
+    entry: Any,
+    *,
+    source: str,
+    publisher: str,
+    asset: ResolvedTicker | None = None,
+) -> NewsArticle | None:
+    """Normalise one feedparser entry, or return ``None`` when filtered/blank."""
+    title = str(entry.get("title") or "").strip()
+    if not title:
+        return None
+    description = strip_html(str(entry.get("summary") or entry.get("description") or ""))
+    if asset is not None and not asset.matches(f"{title} {description}"):
+        return None
+    return NewsArticle(
+        title=title,
+        description=description,
+        published_date=entry_published(entry),
+        url=str(entry.get("link") or "").strip(),
+        publisher=publisher,
+        source=source,
+    )
 
 
 def read_feed(
@@ -66,4 +92,4 @@ def read_feed(
     return feedparser.parse(bytes(raw)), was_cached
 
 
-__all__ = ["entry_published", "feedparser", "read_feed"]
+__all__ = ["article_from_entry", "entry_published", "feedparser", "read_feed"]

@@ -19,7 +19,6 @@ All network access goes through providers, so tests can substitute fakes.
 
 from __future__ import annotations
 
-import contextlib
 from collections import defaultdict
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -27,18 +26,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from .cache import Cache, CacheLimits, MemoryCache, NullCache, SQLiteCache
+from .cache import Cache, SQLiteCache, build_cache
 from .capabilities import Capability
 from .client import NewsClient
 from .config import Config
-from .http import HttpClient, RateLimiter
+from .http import HttpClient
 from .logging_config import log_event
 from .models import (
-    DataQuality,
-    MissingField,
     NewsArticle,
-    Provenance,
-    RateLimitInfo,
     SignalResult,
     SignalVector,
     SkippedSource,
@@ -46,9 +41,9 @@ from .models import (
     SourceErrorRecord,
 )
 from .providers import GNewsProvider, NewsProvider, ProviderContext, registry, select
-from .quality import dedupe_errors, dedupe_missing, dedupe_throttled
+from .providers.setup import close_providers, setup_provider
+from .quality import build_quality, merge_quality
 from .reconcile import DedupeResult, dedupe, sentiment_dispersion
-from .redaction import redact_sensitive
 from .resolve import ResolvedTicker, resolve_ticker
 from .sentiment import score_batch_detail
 from .social import aggregate_social, dedupe_posts
@@ -80,21 +75,6 @@ def _feed_period(config: Config, lookback_hours: int) -> str:
     feed query instead of silently stopping at the provider default.
     """
     return config.period or period_for_hours(lookback_hours)
-
-
-def build_cache(config: Config) -> Cache:
-    """Select the cache implementation the config asks for."""
-    if config.cache_path is not None:
-        return SQLiteCache(
-            config.cache_path,
-            limits=CacheLimits(
-                max_entries=config.cache_max_entries,
-                max_bytes=config.cache_max_bytes,
-            ),
-        )
-    if config.cache_enabled:
-        return MemoryCache()
-    return NullCache()
 
 
 # --------------------------------------------------------------------------- back-compat helpers
@@ -216,42 +196,21 @@ def _prepare_providers(
             # A provider that cannot answer this channel is not even
             # instantiated: a news run never touches a social adapter.
             continue
-        try:
-            ok, reason = cls.available(config)
-        except Exception as exc:  # a broken provider must not sink the run
-            prepared.setup_errors.append(_setup_error(cls.name, "available", exc))
-            prepared.skipped.append(
-                SkippedSource(
-                    source=cls.name,
-                    reason=redact_sensitive(f"availability check failed: {exc}"),
-                )
-            )
+        setup = setup_provider(
+            cls,
+            config,
+            http=http,
+            cache=cache,
+            instantiate=lambda provider_cls, context: _instantiate(provider_cls, context, client),
+        )
+        if setup.setup_error is not None:
+            prepared.setup_errors.append(setup.setup_error)
+        if setup.skipped is not None:
+            prepared.skipped.append(setup.skipped)
+        if setup.context is None or setup.instance is None:
             continue
-        if not ok:
-            prepared.skipped.append(SkippedSource(source=cls.name, reason=reason or "unavailable"))
-            continue
-        try:
-            rpm = cls.rate_limit_rpm(config)
-            context = ProviderContext(
-                config=config,
-                http=http.view(cls.name),
-                cache=cache,
-                limiter=RateLimiter(rpm, name=cls.name),
-            )
-            instance = _instantiate(cls, context, client)
-        except Exception as exc:
-            # An unusable rpm or a throwing ``__init__`` is recorded and the
-            # provider is skipped; the remaining sources still run.
-            prepared.setup_errors.append(_setup_error(cls.name, "setup", exc))
-            prepared.skipped.append(
-                SkippedSource(
-                    source=cls.name,
-                    reason=redact_sensitive(f"initialisation failed: {exc}"),
-                )
-            )
-            continue
-        prepared.contexts[cls.name] = context
-        prepared.instances[cls.name] = instance
+        prepared.contexts[cls.name] = setup.context
+        prepared.instances[cls.name] = setup.instance
         prepared.plan.extend((cls.name, cap) for cap in _ordered_caps(cls.supports) if cap in caps)
     return prepared
 
@@ -288,12 +247,8 @@ def _run_plan(
 
 
 def _close_prepared(prepared: _PreparedProviders | None) -> None:
-    if prepared is None:
-        return
-    for provider in prepared.instances.values():
-        # Teardown must never mask an assembled result.
-        with contextlib.suppress(Exception):
-            provider.close()
+    if prepared is not None:
+        close_providers(prepared.instances)
 
 
 def fetch_result(
@@ -403,7 +358,7 @@ def fetch_result(
         config=config,
     )
 
-    quality = _build_quality(
+    quality = build_quality(
         contexts=news_prepared.contexts,
         items=result.articles,
         sources_by_key=result.sources_by_key,
@@ -411,14 +366,13 @@ def fetch_result(
         skipped=news_prepared.skipped,
         setup_errors=news_prepared.setup_errors,
         articles_fetched=len(raw_articles),
-        current=current,
         label="news",
     )
 
     social_dedupe = dedupe_posts(raw_posts)
     social_vectors: list[SignalVector] = []
     if social_prepared is not None:
-        social_quality = _build_quality(
+        social_quality = build_quality(
             contexts=social_prepared.contexts,
             items=social_dedupe.posts,
             sources_by_key=social_dedupe.sources_by_key,
@@ -426,10 +380,9 @@ def fetch_result(
             skipped=social_prepared.skipped,
             setup_errors=social_prepared.setup_errors,
             articles_fetched=len(raw_posts),
-            current=current,
             label="social",
         )
-        quality = _merge_quality(quality, social_quality)
+        quality = merge_quality(quality, social_quality)
         social_vectors = aggregate_social(
             social_dedupe.posts,
             asset=asset,
@@ -573,16 +526,6 @@ def _instantiate(
     return cls(context)
 
 
-def _setup_error(source: str, capability: str, exc: BaseException) -> SourceErrorRecord:
-    """A tolerated provider-setup failure (availability check or ``__init__``)."""
-    return SourceErrorRecord(
-        source=source,
-        capability=capability,
-        exception_type=type(exc).__name__,
-        message=redact_sensitive(str(exc) or repr(exc)),
-    )
-
-
 def _ordered_caps(supported: frozenset[Capability]) -> list[Capability]:
     order = (Capability.NEWS, Capability.TRENDING, Capability.SOCIAL)
     return [cap for cap in order if cap in supported]
@@ -665,74 +608,6 @@ def _aggregate(
             )
         )
     return vectors
-
-
-def _build_quality(
-    *,
-    contexts: dict[str, ProviderContext],
-    items: list[Any],
-    sources_by_key: dict[str, tuple[str, ...]],
-    duplicates_removed: int,
-    skipped: list[SkippedSource],
-    setup_errors: list[SourceErrorRecord],
-    articles_fetched: int,
-    current: datetime,
-    label: str = "news",
-) -> DataQuality:
-    """Assemble one channel's quality block.
-
-    Channel-neutral: the caller passes the deduped items and the source map, so
-    the same accountability rules apply to headlines and social posts.
-    """
-    provenance: dict[str, Provenance] = {}
-    errors: list[SourceErrorRecord] = list(setup_errors)
-    throttled: list[RateLimitInfo] = []
-    missing: list[MissingField] = []
-    for context in contexts.values():
-        provenance.update(context.provenance)
-        errors.extend(context.errors)
-        throttled.extend(context.rate_limited)
-        missing.extend(context.missing)
-
-    sources_used = tuple(
-        sorted({source for sources in sources_by_key.values() for source in sources})
-    )
-
-    if not items:
-        missing.append(
-            MissingField(
-                field=label,
-                reason=(
-                    f"no provider returned ticker-relevant {label} in the window "
-                    "(see data_quality.errors / skipped)"
-                ),
-            )
-        )
-
-    return DataQuality(
-        provenance=provenance,
-        errors=dedupe_errors(errors),
-        rate_limited=dedupe_throttled(throttled),
-        skipped=tuple(skipped),
-        missing=dedupe_missing(missing),
-        sources_used=sources_used,
-        duplicates_removed=duplicates_removed,
-        articles_fetched=articles_fetched,
-    )
-
-
-def _merge_quality(news: DataQuality, social: DataQuality) -> DataQuality:
-    """Merge the news and social quality blocks without losing accountability."""
-    return DataQuality(
-        provenance={**news.provenance, **social.provenance},
-        errors=dedupe_errors([*news.errors, *social.errors]),
-        rate_limited=dedupe_throttled([*news.rate_limited, *social.rate_limited]),
-        skipped=(*news.skipped, *social.skipped),
-        missing=dedupe_missing([*news.missing, *social.missing]),
-        sources_used=tuple(sorted({*news.sources_used, *social.sources_used})),
-        duplicates_removed=news.duplicates_removed + social.duplicates_removed,
-        articles_fetched=news.articles_fetched + social.articles_fetched,
-    )
 
 
 __all__ = [

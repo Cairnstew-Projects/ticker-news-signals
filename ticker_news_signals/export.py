@@ -127,12 +127,7 @@ def extract(source: Any, resource: str, **opts: Any) -> dict[str, Any]:
 
 def extract_envelope(source: Any, resource: str, **opts: Any) -> dict[str, Any]:
     """Pull one resource and wrap it in the self-describing envelope."""
-    if resource not in EXTRACTORS:
-        known = ", ".join(sorted(EXTRACTORS))
-        raise KeyError(f"unknown resource {resource!r}; known resources: {known}")
-    data: dict[str, Any] = {}
-    data[resource] = EXTRACTORS[resource][0](source, **opts)
-    return _envelope(data)
+    return _envelope({resource: extract(source, resource, **opts)})
 
 
 def _envelope(data: dict[str, Any]) -> dict[str, Any]:

@@ -150,6 +150,8 @@ def resolve_ticker(
     ``ETH/USD``, ``eth-usd`` and ``ETH`` all resolve to the same base ``ETH``;
     a symbol in :data:`SYMBOLS` also gains its human name and search terms.
     """
+    if not ticker.strip():
+        raise ValueError("ticker must not be empty")
     table = SYMBOLS if symbols is None else symbols
     base = _extract_base(ticker)
     symbol = normalize_ticker(ticker)

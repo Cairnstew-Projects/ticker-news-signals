@@ -11,6 +11,7 @@ import html
 import re
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from typing import Any
 
 # A single UTC hour in seconds (used by the lookback helpers).
 HOUR_SECONDS = 3600
@@ -81,6 +82,17 @@ def parse_article_date(text: str | None) -> datetime | None:
         except (TypeError, ValueError):
             return None
     return ensure_utc(dt)
+
+
+def safe_count(value: Any) -> int:
+    """Parse an untrusted engagement count; malformed or negative values become 0."""
+    if value is None or isinstance(value, bool):
+        return 0
+    try:
+        count = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    return max(0, count)
 
 
 def normalize_ticker(ticker: str) -> str:
