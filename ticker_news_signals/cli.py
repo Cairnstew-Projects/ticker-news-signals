@@ -74,7 +74,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="market or symbol, e.g. ETH/USD (comma-separate for several)",
     )
     p.add_argument("--output", default=None, help="output file path (default: stdout)")
-    p.add_argument("--lookback-hours", type=int, default=1, help="hours to look back (default: 1)")
+    p.add_argument(
+        "--lookback-hours",
+        type=int,
+        default=None,
+        help="hours to look back (default: TNS_LOOKBACK_HOURS or 1)",
+    )
     p.add_argument(
         "--append",
         action="store_true",
@@ -269,10 +274,12 @@ def cmd_pull(args: argparse.Namespace) -> None:
     )
 
     config = _config_from_args(args)
+    lookback_hours = (
+        args.lookback_hours if args.lookback_hours is not None else config.lookback_hours
+    )
     tickers = _tickers(args)
     results = [
-        fetch_result(ticker, lookback_hours=args.lookback_hours, config=config)
-        for ticker in tickers
+        fetch_result(ticker, lookback_hours=lookback_hours, config=config) for ticker in tickers
     ]
 
     if args.show_errors:
