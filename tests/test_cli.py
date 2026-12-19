@@ -159,6 +159,62 @@ class TestPullWithoutNetwork:
         assert records[0]["mean_sentiment"] == 0.42
         assert "sentiment_score" not in records[0]
 
+    def test_lookback_hours_uses_env_default(self, monkeypatch, capsys) -> None:
+        """TNS_LOOKBACK_HOURS configures the pull window when the flag is omitted."""
+        from ticker_news_signals.models import DataQuality, SignalResult
+
+        empty = SignalResult(
+            ticker="ETH_USD",
+            vectors=[],
+            data_quality=DataQuality(),
+            generated_at=datetime.now(UTC),
+            query="ETH/USD",
+            resolved_symbol="ETH",
+        )
+        calls = []
+
+        def _fetch(*args, **kwargs):
+            calls.append(kwargs)
+            return empty
+
+        monkeypatch.setenv("TNS_LOOKBACK_HOURS", "3")
+        monkeypatch.setattr("ticker_news_signals.pipeline.fetch_result", _fetch)
+
+        exit_code = cli.main(["--no-log-file", "pull", "--ticker", "ETH/USD"])
+
+        assert exit_code == 0
+        assert calls[0]["lookback_hours"] == 3
+        capsys.readouterr()
+
+    def test_lookback_hours_flag_overrides_env(self, monkeypatch, capsys) -> None:
+        """An explicit --lookback-hours wins over TNS_LOOKBACK_HOURS."""
+        from ticker_news_signals.models import DataQuality, SignalResult
+
+        empty = SignalResult(
+            ticker="ETH_USD",
+            vectors=[],
+            data_quality=DataQuality(),
+            generated_at=datetime.now(UTC),
+            query="ETH/USD",
+            resolved_symbol="ETH",
+        )
+        calls = []
+
+        def _fetch(*args, **kwargs):
+            calls.append(kwargs)
+            return empty
+
+        monkeypatch.setenv("TNS_LOOKBACK_HOURS", "3")
+        monkeypatch.setattr("ticker_news_signals.pipeline.fetch_result", _fetch)
+
+        exit_code = cli.main(
+            ["--no-log-file", "pull", "--ticker", "ETH/USD", "--lookback-hours", "2"]
+        )
+
+        assert exit_code == 0
+        assert calls[0]["lookback_hours"] == 2
+        capsys.readouterr()
+
     def test_append_with_json_is_rejected(self, monkeypatch, tmp_path, capsys) -> None:
         """--append cannot grow the single --json envelope, so it fails before writing."""
         from ticker_news_signals.models import DataQuality, SignalResult
