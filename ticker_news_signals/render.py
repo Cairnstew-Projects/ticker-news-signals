@@ -383,7 +383,7 @@ def render_markdown(result: SignalResult) -> str:
                 f"{v.unique_authors} | {', '.join(v.sources) or NA} | "
                 f"{'yes' if v.novelty_flag else ''} |"
             )
-    if quality.missing or quality.errors or quality.skipped:
+    if quality.missing or quality.errors or quality.rate_limited or quality.skipped:
         lines += ["", "## Quality", "```", quality_block(result), "```"]
     return "\n".join(lines)
 

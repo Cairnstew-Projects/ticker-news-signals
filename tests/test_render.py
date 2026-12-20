@@ -10,6 +10,7 @@ from ticker_news_signals.models import (
     HistoryCoverage,
     HistoryResult,
     HistorySeries,
+    RateLimitInfo,
     SignalResult,
     SignalVector,
 )
@@ -127,6 +128,28 @@ class TestReports:
         block = quality_block(_result())
         assert "cmc" in block
         assert "no key" in block
+
+    def test_markdown_includes_rate_limit_quality_alone(self) -> None:
+        """A throttled source is quality news even when nothing else degraded."""
+        result = _result()
+        result.data_quality = DataQuality(
+            rate_limited=(
+                RateLimitInfo(
+                    source="rss:example",
+                    capability="NEWS",
+                    message="429 Too Many Requests",
+                    retry_after=30.0,
+                    remedy="wait 30s or lower TNS_RATE_LIMIT",
+                ),
+            )
+        )
+
+        markdown = render_markdown(result)
+
+        assert "## Quality" in markdown
+        assert "rate limited:" in markdown
+        assert "rss:example/NEWS" in markdown
+        assert "wait 30s or lower TNS_RATE_LIMIT" in markdown
 
 
 def _history_result() -> HistoryResult:
