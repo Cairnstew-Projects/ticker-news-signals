@@ -518,9 +518,9 @@ test (`.github/workflows/notebook.yml`). Headless
 
 Schedules (UTC): `opencode-scheduled.yml` daily `49 21 * * *`, harden anchor
 `2026-12-13`, docs day Thursday. The slots are spread against the other
-opencode-ci repositories. `sweep`, `triage`, `review`, and `fix-ci` are manual
-dispatch tasks; the failure sweep is opt-in and upstream events use repo-connect
-receivers.
+opencode-ci repositories. `triage`, `review`, and `fix-ci` are manual dispatch
+tasks; `failures`/`ci-review` are manual or opt-in schedules, and upstream
+events use repo-connect receivers.
 `.github/workflows/upstream-setup.yml` creates upstream labels and runs
 diagnostics. Budget policy is `.opencode-ci.json` (3pp daily soft, 5pp hard);
 auth uses GitHub OIDC client ids passed by the caller, and the action exchanges
