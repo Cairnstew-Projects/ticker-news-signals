@@ -17,7 +17,9 @@
         {
           "issue": 31,
           "at": "2026-12-20T21:34:03.21443181Z",
-          "outcome": "pending"
+          "outcome": "merged",
+          "sha": "7229100c43ae177add97106d4fa2b978da9ad53e",
+          "ci": "green"
         }
       ]
     }
@@ -42,6 +44,14 @@
       "fingerprint": "pr-31",
       "issue": 31,
       "at": "2026-12-20T21:34:03.21443181Z"
+    },
+    {
+      "type": "merge",
+      "fingerprint": "pr-31",
+      "issue": 31,
+      "at": "2026-12-20T21:36:21.752059304Z",
+      "sha": "7229100c43ae177add97106d4fa2b978da9ad53e",
+      "ci": "green"
     }
   ]
 }
