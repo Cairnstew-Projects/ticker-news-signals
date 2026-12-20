@@ -501,24 +501,26 @@ downloaded lazily on first use, never at import.
 GitHub Actions runs CI (`.github/workflows/ci.yml`) and a weekly notebook smoke
 test (`.github/workflows/notebook.yml`). Headless
 [opencode-ci](https://github.com/Cairnstew-Projects/opencode-ci) automation is applied by
-one caller, `.github/workflows/opencode-ci.yml`, which invokes the reusable
-`opencode-defaults.yml` and covers:
+`.github/workflows/opencode-ci.yml` (events and manual dispatch) and
+`.github/workflows/opencode-scheduled.yml` (explicit daily schedule,
+`schedule-group: day`); both invoke the reusable `opencode-defaults.yml` and cover:
 
 | Builtin | Trigger |
 |---|---|
 | implement (`feature` template) | daily — recommend and implement one small feature PR |
 | harden + verify | daily on the anchored every-other-day cadence — harden + verify PR |
 | docs | daily on Thursdays UTC — documentation drift PR |
-| failure sweep + `ci-review` | daily — file/update CI failure issues, budget-gated review |
+| failure sweep + `ci-review` | manual dispatch or repository-owned opt-in schedule — file/update CI failure issues, budget-gated review |
 | issue fix/triage | issues / `opencode-fix` label / manual |
 | PR review | PR opened/synchronised, or dispatched by bot workflows |
-| upstream watcher | every 30 minutes — poll filed upstream issues |
+| upstream fallback poll | manual — poll filed upstream issues; repo-connect receivers handle closed/reopened events |
 | gate | push to `main`, manual — budget check only |
 
-Schedules (UTC): daily `49 21 * * *`, watcher `25,55 * * * *`, harden anchor
-`2026-12-13`. The slots are spread against the other opencode-ci repositories.
-`sweep`, `triage`, `review`, and `fix-ci` are dispatch tasks; `sweep` stays
-disabled here because it needs the control repository's App token.
+Schedules (UTC): `opencode-scheduled.yml` daily `49 21 * * *`, harden anchor
+`2026-12-13`, docs day Thursday. The slots are spread against the other
+opencode-ci repositories. `sweep`, `triage`, `review`, and `fix-ci` are manual
+dispatch tasks; the failure sweep is opt-in and upstream events use repo-connect
+receivers.
 `.github/workflows/upstream-setup.yml` creates upstream labels and runs
 diagnostics. Budget policy is `.opencode-ci.json` (3pp daily soft, 5pp hard);
 auth uses GitHub OIDC client ids passed by the caller, and the action exchanges
