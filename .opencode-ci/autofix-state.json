@@ -1,57 +1,5 @@
 {
   "v": 1,
-  "fingerprints": {
-    "pr-30": {
-      "attempts": [
-        {
-          "issue": 30,
-          "at": "2026-12-20T21:18:57.087735081Z",
-          "outcome": "merged",
-          "sha": "80e59bb7022b255ee2a258a264e3be0607a86c8e",
-          "ci": "green"
-        }
-      ]
-    },
-    "pr-31": {
-      "attempts": [
-        {
-          "issue": 31,
-          "at": "2026-12-20T21:34:03.21443181Z",
-          "outcome": "merged",
-          "sha": "7229100c43ae177add97106d4fa2b978da9ad53e",
-          "ci": "green"
-        }
-      ]
-    }
-  },
-  "events": [
-    {
-      "type": "attempt",
-      "fingerprint": "pr-30",
-      "issue": 30,
-      "at": "2026-12-20T21:18:57.087735081Z"
-    },
-    {
-      "type": "merge",
-      "fingerprint": "pr-30",
-      "issue": 30,
-      "at": "2026-12-20T21:23:38.732369029Z",
-      "sha": "80e59bb7022b255ee2a258a264e3be0607a86c8e",
-      "ci": "green"
-    },
-    {
-      "type": "attempt",
-      "fingerprint": "pr-31",
-      "issue": 31,
-      "at": "2026-12-20T21:34:03.21443181Z"
-    },
-    {
-      "type": "merge",
-      "fingerprint": "pr-31",
-      "issue": 31,
-      "at": "2026-12-20T21:36:21.752059304Z",
-      "sha": "7229100c43ae177add97106d4fa2b978da9ad53e",
-      "ci": "green"
-    }
-  ]
+  "fingerprints": {},
+  "events": []
 }
