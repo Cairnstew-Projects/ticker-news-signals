@@ -8,6 +8,14 @@
           "outcome": "pending"
         }
       ]
+    },
+    "flow-harden": {
+      "attempts": [
+        {
+          "at": "2026-12-21T00:46:49.236805848Z",
+          "outcome": "pending"
+        }
+      ]
     }
   },
   "events": [
@@ -15,6 +23,11 @@
       "type": "attempt",
       "fingerprint": "flow-feature",
       "at": "2026-12-21T00:46:34.470791616Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "flow-harden",
+      "at": "2026-12-21T00:46:49.236805848Z"
     }
   ]
 }
