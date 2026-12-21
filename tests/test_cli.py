@@ -299,6 +299,68 @@ class TestHistoryOutput:
             resolved_name="Ethereum",
         )
 
+    def _quality_result(self):
+        from ticker_news_signals.models import (
+            DataQuality,
+            HistoryCoverage,
+            HistoryResult,
+            HistorySeries,
+            Provenance,
+            SignalVector,
+        )
+
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+        end = datetime(2026, 1, 2, tzinfo=UTC)
+        coverage = HistoryCoverage(
+            source="wayback:coindesk",
+            requested_start=start,
+            requested_end=end,
+            first=start,
+            last=start,
+            buckets=1,
+            expected=2,
+            missing=1,
+            complete=False,
+            note="sparse archive",
+        )
+        series = HistorySeries(
+            source="wayback:coindesk",
+            ticker="ETH_USD",
+            granularity="day",
+            coverage=coverage,
+            provenance=Provenance(
+                source="wayback:coindesk",
+                fetched_at=start,
+                url="https://web.archive.org/web/20260101004050id_/example",
+                article_count=2,
+            ),
+        )
+        return HistoryResult(
+            ticker="ETH_USD",
+            query="ETH",
+            granularity="day",
+            start=start,
+            end=end,
+            vectors=(
+                SignalVector(
+                    ticker="ETH_USD",
+                    timestamp="2026-01-01T00:00:00Z",
+                    sentiment_score=0.25,
+                    article_count=2,
+                ),
+            ),
+            series=(series,),
+            data_quality=DataQuality(
+                errors=(),
+                skipped=(),
+                sources_used=("wayback:coindesk",),
+                articles_fetched=2,
+            ),
+            generated_at=datetime(2026, 1, 3, tzinfo=UTC),
+            resolved_symbol="ETH",
+            resolved_name="Ethereum",
+        )
+
     def test_output_and_append_flags_parse(self) -> None:
         args = _build_parser().parse_args(
             [
@@ -312,10 +374,107 @@ class TestHistoryOutput:
                 "--output",
                 "history.jsonl",
                 "--append",
+                "--quality-out",
+                "history.quality.json",
             ]
         )
         assert args.output == "history.jsonl"
         assert args.append is True
+        assert args.quality_out == "history.quality.json"
+
+    def test_quality_out_aliases_parse(self) -> None:
+        for flag in ("--coverage-out", "--quality"):
+            args = _build_parser().parse_args(
+                [
+                    "history",
+                    "--ticker",
+                    "ETH",
+                    "--from",
+                    "2026-01-01",
+                    "--to",
+                    "2026-01-02",
+                    flag,
+                    "history.quality.json",
+                ]
+            )
+            assert args.quality_out == "history.quality.json"
+
+    def test_output_writes_quality_sidecar(self, monkeypatch, tmp_path, capsys) -> None:
+        from ticker_news_signals.models import HistoryResult
+
+        result = self._quality_result()
+        monkeypatch.setattr("ticker_news_signals.history.fetch_history", lambda *a, **k: result)
+        output = tmp_path / "history.jsonl"
+        sidecar = tmp_path / "history.quality.json"
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--output",
+                str(output),
+                "--quality-out",
+                str(sidecar),
+            ]
+        )
+
+        assert exit_code == 0
+        assert f"quality -> {sidecar}" in capsys.readouterr().out
+        records = [json.loads(line) for line in output.read_text().splitlines()]
+        assert records == [result.vectors[0].to_dict()]
+        rebuilt = HistoryResult.from_dict(json.loads(sidecar.read_text()))
+        assert rebuilt == result
+        assert rebuilt.series[0].coverage is not None
+        assert rebuilt.series[0].coverage.missing == 1
+
+    def test_append_output_still_writes_quality_sidecar(
+        self, monkeypatch, tmp_path, capsys
+    ) -> None:
+        from ticker_news_signals.models import HistoryResult
+
+        result = self._quality_result()
+        monkeypatch.setattr("ticker_news_signals.history.fetch_history", lambda *a, **k: result)
+        output = tmp_path / "history.jsonl"
+        existing = {
+            "ticker": "ETH_USD",
+            "timestamp": "2025-12-31T00:00:00Z",
+            "sentiment_score": 0.0,
+            "article_count": 1,
+            "novelty_flag": False,
+        }
+        output.write_text(json.dumps(existing) + "\n", encoding="utf-8")
+        sidecar = tmp_path / "history.quality.json"
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--output",
+                str(output),
+                "--append",
+                "--quality-out",
+                str(sidecar),
+            ]
+        )
+
+        assert exit_code == 0
+        capsys.readouterr()
+        records = [json.loads(line) for line in output.read_text().splitlines()]
+        assert records == [existing, result.vectors[0].to_dict()]
+        rebuilt = HistoryResult.from_dict(json.loads(sidecar.read_text()))
+        assert rebuilt == result
 
     def test_output_writes_canonical_ndjson(self, monkeypatch, tmp_path, capsys) -> None:
         result = self._result()
