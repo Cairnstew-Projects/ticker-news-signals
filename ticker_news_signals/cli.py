@@ -181,6 +181,18 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--output", default=None, help="output file path (default: stdout)")
     p.add_argument(
+        "--quality-out",
+        "--coverage-out",
+        "--quality",
+        dest="quality_out",
+        default=None,
+        metavar="PATH",
+        help=(
+            "write coverage/data_quality JSON sidecar alongside NDJSON output "
+            "(the sidecar is rewritten per run, even with --append)"
+        ),
+    )
+    p.add_argument(
         "--append",
         action="store_true",
         help="append to --output (NDJSON only) instead of replacing it",
@@ -345,6 +357,17 @@ def _history_envelope(results: list) -> dict:
     return _envelope_for("history", results)
 
 
+def _history_quality_payload(results: list) -> dict:
+    """The sidecar document: a bare HistoryResult shape for one ticker.
+
+    Several tickers use the same ``history`` envelope as ``--json``, with each
+    entry still a full ``HistoryResult.to_dict()`` shape.
+    """
+    if len(results) == 1:
+        return results[0].to_dict()
+    return _history_envelope(results)
+
+
 def _records(results: list, *, extended: bool, social: bool = False) -> list[dict]:
     """Flatten results into NDJSON records.
 
@@ -424,6 +447,12 @@ def cmd_history(args: argparse.Namespace) -> None:
         for result in results:
             print(f"# {result.ticker}", file=sys.stderr)
             print(quality_block(result), file=sys.stderr)
+
+    if args.quality_out:
+        from ticker_news_signals.export import write_json
+
+        sidecar = write_json(_history_quality_payload(results), args.quality_out)
+        print(f"quality -> {sidecar}")
 
     if args.output:
         from ticker_news_signals.export import write_json, write_jsonl
