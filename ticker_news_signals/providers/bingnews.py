@@ -28,7 +28,7 @@ from ..config import Config
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
 from .base import NewsProvider
-from .feed import article_from_entry, feedparser, read_feed
+from .feed import article_from_entry, read_feed
 
 #: Bing's news-search RSS endpoint. ``format=rss`` is the keyless switch.
 SEARCH_URL = "https://www.bing.com/news/search"
@@ -45,8 +45,6 @@ class BingNewsProvider(NewsProvider):
 
     @classmethod
     def available(cls, config: Config) -> tuple[bool, str | None]:
-        if feedparser is None:
-            return False, "feedparser is not installed"
         return True, None
 
     @classmethod

@@ -12,7 +12,6 @@ sources with a thread pool instead.
 
 from __future__ import annotations
 
-import asyncio  # noqa: F401  (kept for API parity / future async transport)
 import random
 import threading
 import time
@@ -200,14 +199,14 @@ class HttpClient:
         timeout: float | None = None,
         max_response_bytes: int | None = None,
     ) -> None:
-        if config is None and (limiter is None or retry is None):
-            raise ValueError("config is required unless limiter and retry are given")
-        self._policy = retry or RetryPolicy.from_config(config)  # type: ignore[arg-type]
-        if limiter is not None:
+        if config is None:
+            if limiter is None or retry is None:
+                raise ValueError("config is required unless limiter and retry are given")
+            self._policy = retry
             self._limiter = limiter
         else:
-            assert config is not None
-            self._limiter = RateLimiter(config.rate_limit_rpm, name="http")
+            self._policy = retry or RetryPolicy.from_config(config)
+            self._limiter = limiter or RateLimiter(config.rate_limit_rpm, name="http")
         limit = (
             max_response_bytes
             if max_response_bytes is not None

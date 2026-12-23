@@ -12,6 +12,8 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+import feedparser
+
 from ..models import NewsArticle
 from ..utils import isoformat_utc, parse_article_date, strip_html
 
@@ -19,11 +21,6 @@ if TYPE_CHECKING:
     from ..http import HttpClient
     from ..resolve import ResolvedTicker
     from .base import ProviderContext
-
-try:  # feedparser is a declared dependency; the guard keeps import failures a skip.
-    import feedparser
-except Exception:  # pragma: no cover - only on a broken install
-    feedparser = None  # type: ignore[assignment]
 
 
 def entry_published(entry: Any) -> str:
@@ -88,8 +85,7 @@ def read_feed(
     elif not isinstance(raw, (bytes, bytearray)):
         raw = b""
 
-    assert feedparser is not None  # guaranteed by available() before dispatch
     return feedparser.parse(bytes(raw)), was_cached
 
 
-__all__ = ["article_from_entry", "entry_published", "feedparser", "read_feed"]
+__all__ = ["article_from_entry", "entry_published", "read_feed"]

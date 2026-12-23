@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
+import pytest
 from ticker_news_signals import pipeline
 from ticker_news_signals.client import NewsClient
 from ticker_news_signals.sentiment import score_headline
@@ -294,12 +295,8 @@ class TestClientRetry:
             patch("ticker_news_signals.client.time.sleep"),
         ):
             client = NewsClient(retry_attempts=3)
-            try:
+            with pytest.raises(NewsFetchError):
                 client.search("ETH")
-            except NewsFetchError:
-                pass
-            else:
-                raise AssertionError("expected NewsFetchError")
 
     def test_client_normalizes_entries_into_articles(self) -> None:
         mock_news = MagicMock()

@@ -10,6 +10,7 @@ import httpx
 import pytest
 from ticker_news_signals.cache import MemoryCache
 from ticker_news_signals.capabilities import Capability
+from ticker_news_signals.client import NewsClient
 from ticker_news_signals.config import Config, FeedSpec
 from ticker_news_signals.errors import RateLimitExceeded
 from ticker_news_signals.http import HttpClient
@@ -416,8 +417,8 @@ class TestGtrendsProvider:
 
 class TestGNewsProvider:
     def test_fetch_news_uses_search_and_records(self, monkeypatch) -> None:
-        class FakeClient:
-            def __init__(self, **kwargs):
+        class FakeClient(NewsClient):
+            def __init__(self) -> None:
                 self.calls: list[str] = []
 
             def search(self, query, max_results=100):
@@ -430,7 +431,7 @@ class TestGNewsProvider:
 
         config = _fast_config()
         http = HttpClient(config=config)
-        provider = GNewsProvider(_ctx(config, http), client=FakeClient())  # type: ignore[arg-type]
+        provider = GNewsProvider(_ctx(config, http), client=FakeClient())
         articles = provider.fetch_news(ASSET, max_results=10)
         assert len(articles) == 1
         assert articles[0].source == "gnews"
