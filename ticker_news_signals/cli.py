@@ -316,7 +316,10 @@ def cmd_pull(args: argparse.Namespace) -> None:
         from ticker_news_signals.export import write_json
 
         sidecar = write_json(_quality_payload(results), args.quality_out)
-        print(f"quality -> {sidecar}")
+        print(
+            f"quality -> {sidecar}",
+            file=sys.stderr if not args.output else sys.stdout,
+        )
 
     if args.output:
         from ticker_news_signals.export import write_json, write_jsonl
