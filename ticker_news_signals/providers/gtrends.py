@@ -41,7 +41,7 @@ from ..config import Config
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
 from .base import NewsProvider
-from .feed import entry_published, feedparser, read_feed
+from .feed import entry_published, read_feed
 
 #: Google's public Daily Search Trends RSS endpoint; ``geo`` is the ISO-3166
 #: region code (``US``, ``GB``, ``DE``, …).
@@ -67,8 +67,6 @@ class GtrendsProvider(NewsProvider):
 
     @classmethod
     def available(cls, config: Config) -> tuple[bool, str | None]:
-        if feedparser is None:
-            return False, "feedparser is not installed"
         if not config.gtrends_enabled:
             return False, "disabled (set TNS_GTRENDS=1 to enable)"
         return True, None

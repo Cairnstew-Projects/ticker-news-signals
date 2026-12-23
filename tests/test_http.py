@@ -24,7 +24,7 @@ from ticker_news_signals.http import (
 URL = "https://example.test/data"
 
 
-def _client(**kwargs: object) -> HttpClient:
+def _client(*, max_response_bytes: int | None = None) -> HttpClient:
     return HttpClient(
         config=Config(
             max_retries=1,
@@ -33,7 +33,7 @@ def _client(**kwargs: object) -> HttpClient:
             retry_max_after=0.5,
             rate_limit_rpm=1000,
         ),
-        **kwargs,  # type: ignore[arg-type]
+        max_response_bytes=max_response_bytes,
     )
 
 

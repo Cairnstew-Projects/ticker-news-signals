@@ -73,7 +73,7 @@ class TestDependencyGate:
             import transformers  # noqa: F401
 
             installed = True
-        except Exception:
+        except ImportError:
             installed = False
         if installed:
             pytest.skip("transformers is installed; dependency gate not exercisable")

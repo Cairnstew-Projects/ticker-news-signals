@@ -29,7 +29,6 @@ the backend simply is not listed.
 
 from __future__ import annotations
 
-import contextlib
 import importlib
 from collections.abc import Callable
 from typing import Any
@@ -55,7 +54,7 @@ def transformers_available() -> bool:
     try:
         importlib.import_module("transformers")
         return True
-    except Exception:  # not installed, or a broken wheel
+    except ImportError:  # not installed
         return False
 
 
@@ -105,15 +104,8 @@ def register_ml_backends() -> bool:
     return True
 
 
-def ensure_registered() -> None:
-    """Best-effort registration; a machine without the stack just skips."""
-    with contextlib.suppress(Exception):
-        register_ml_backends()
-
-
 __all__ = [
     "MODEL_NAME",
-    "ensure_registered",
     "register_ml_backends",
     "score_cryptobert",
     "set_loader",

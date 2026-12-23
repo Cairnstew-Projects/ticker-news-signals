@@ -24,7 +24,7 @@ from ..http import HttpClient
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
 from .base import NewsProvider, ProviderContext
-from .feed import article_from_entry, feedparser, read_feed
+from .feed import article_from_entry, read_feed
 
 #: A generous ceiling on entries considered per feed before filtering; feeds can
 #: carry hundreds of items and we only want the recent tail.
@@ -51,8 +51,6 @@ class RssProvider(NewsProvider):
 
     @classmethod
     def available(cls, config: Any) -> tuple[bool, str | None]:
-        if feedparser is None:
-            return False, "feedparser is not installed"
         if not config.rss_feeds:
             return False, "no RSS feeds configured (set TNS_RSS_FEEDS)"
         return True, None

@@ -252,12 +252,9 @@ def _register_ml_backends() -> None:
     :func:`available_backends`. Model weights are downloaded lazily on first
     use, never at import.
     """
-    try:
-        from .sentiment_ml import ensure_registered
+    from .sentiment_ml import register_ml_backends
 
-        ensure_registered()
-    except Exception:  # pragma: no cover - the module is self-guarding
-        pass
+    register_ml_backends()
 
 
 _register_ml_backends()
