@@ -8,6 +8,7 @@ behave identically.
 Usage (from the dev shell):
 
     python cli.py pull --ticker ETH/USD --output signals.jsonl --append
+    python cli.py pull --ticker ETH/USD --quality-out quality.json
     python cli.py pull --ticker ETH/USD --report
     python cli.py pull --ticker BTC/USD,ETH/USD --metrics
     python cli.py history --ticker ETH --from 2026-01-01 --to 2026-01-07 --granularity day
@@ -136,6 +137,16 @@ def _build_parser() -> argparse.ArgumentParser:
         "--show-errors",
         action="store_true",
         help="print tolerated errors, throttles, skips and missing fields to stderr",
+    )
+    p.add_argument(
+        "--quality-out",
+        dest="quality_out",
+        default=None,
+        metavar="PATH",
+        help=(
+            "write the full result/quality JSON sidecar alongside NDJSON output "
+            "(rewritten per run, even with --append)"
+        ),
     )
     p.set_defaults(func=cmd_pull)
 
@@ -301,6 +312,15 @@ def cmd_pull(args: argparse.Namespace) -> None:
             print(f"# {result.ticker}", file=sys.stderr)
             print(quality_block(result), file=sys.stderr)
 
+    if args.quality_out:
+        from ticker_news_signals.export import write_json
+
+        sidecar = write_json(_quality_payload(results), args.quality_out)
+        print(
+            f"quality -> {sidecar}",
+            file=sys.stderr if not args.output else sys.stdout,
+        )
+
     if args.output:
         from ticker_news_signals.export import write_json, write_jsonl
 
@@ -355,6 +375,13 @@ def _envelope(results: list) -> dict:
 def _history_envelope(results: list) -> dict:
     """A self-describing pretty envelope for one or more history results."""
     return _envelope_for("history", results)
+
+
+def _quality_payload(results: list) -> dict:
+    """The sidecar document: a bare SignalResult for one ticker, else an envelope."""
+    if len(results) == 1:
+        return results[0].to_dict()
+    return _envelope(results)
 
 
 def _history_quality_payload(results: list) -> dict:

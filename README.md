@@ -188,6 +188,7 @@ ticker-news-signals pull --ticker SOL --markdown           # fenced markdown blo
 ticker-news-signals pull --ticker ETH --metrics            # one flat JSON row (pipelines)
 ticker-news-signals pull --ticker ETH --metrics --output metrics.jsonl --append
 ticker-news-signals pull --ticker ETH --json               # full envelope + data_quality
+ticker-news-signals pull --ticker ETH --quality-out q.json  # result/quality sidecar alongside NDJSON
 ticker-news-signals pull --ticker ETH --extended           # richer JSONL records
 ticker-news-signals pull --ticker ETH --social --json      # + social_signals/social_posts
 ticker-news-signals pull --ticker ETH --social --social-sources bluesky

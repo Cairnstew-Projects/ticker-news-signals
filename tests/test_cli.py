@@ -159,6 +159,98 @@ class TestPullWithoutNetwork:
         assert records[0]["mean_sentiment"] == 0.42
         assert "sentiment_score" not in records[0]
 
+    def test_quality_out_writes_sidecar_without_changing_ndjson(
+        self, monkeypatch, tmp_path, capsys
+    ) -> None:
+        """--quality-out writes a replayable result sidecar next to canonical NDJSON."""
+        from ticker_news_signals.models import (
+            DataQuality,
+            SignalResult,
+            SignalVector,
+        )
+
+        result = SignalResult(
+            ticker="ETH_USD",
+            vectors=[
+                SignalVector(
+                    ticker="ETH_USD",
+                    timestamp="2026-10-09T14:00:00Z",
+                    sentiment_score=0.42,
+                    article_count=2,
+                    novelty_flag=True,
+                )
+            ],
+            data_quality=DataQuality(
+                sources_used=("gnews",),
+                articles_fetched=2,
+                skipped=(),
+            ),
+            generated_at=datetime(2026, 10, 9, 14, 30, tzinfo=UTC),
+            query="ETH/USD",
+            resolved_symbol="ETH",
+            resolved_name="Ethereum",
+        )
+        monkeypatch.setattr("ticker_news_signals.pipeline.fetch_result", lambda *a, **k: result)
+        output = tmp_path / "signals.jsonl"
+        sidecar = tmp_path / "signals.quality.json"
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "pull",
+                "--ticker",
+                "ETH/USD",
+                "--output",
+                str(output),
+                "--quality-out",
+                str(sidecar),
+            ]
+        )
+
+        assert exit_code == 0
+        assert f"quality -> {sidecar}" in capsys.readouterr().out
+        records = [json.loads(line) for line in output.read_text().splitlines()]
+        assert records == [result.vectors[0].to_dict()]
+        rebuilt = SignalResult.from_dict(json.loads(sidecar.read_text()))
+        assert rebuilt == result
+
+    def test_quality_out_multiple_tickers_uses_envelope(
+        self, monkeypatch, tmp_path, capsys
+    ) -> None:
+        from ticker_news_signals.models import DataQuality, SignalResult
+
+        def _result(ticker: str) -> SignalResult:
+            return SignalResult(
+                ticker=ticker,
+                vectors=[],
+                data_quality=DataQuality(),
+                generated_at=datetime(2026, 10, 9, 14, 30, tzinfo=UTC),
+                query=ticker,
+                resolved_symbol=ticker,
+            )
+
+        monkeypatch.setattr(
+            "ticker_news_signals.pipeline.fetch_result",
+            lambda ticker, *a, **k: _result(f"{ticker}_USD"),
+        )
+        sidecar = tmp_path / "quality.json"
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "pull",
+                "--ticker",
+                "BTC,ETH",
+                "--quality-out",
+                str(sidecar),
+            ]
+        )
+
+        assert exit_code == 0
+        payload = json.loads(sidecar.read_text())
+        assert payload["schema"]
+        assert [r["ticker"] for r in payload["results"]] == ["BTC_USD", "ETH_USD"]
+
     def test_lookback_hours_uses_env_default(self, monkeypatch, capsys) -> None:
         """TNS_LOOKBACK_HOURS configures the pull window when the flag is omitted."""
         from ticker_news_signals.models import DataQuality, SignalResult
