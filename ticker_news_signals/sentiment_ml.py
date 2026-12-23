@@ -54,7 +54,7 @@ def transformers_available() -> bool:
     try:
         importlib.import_module("transformers")
         return True
-    except ImportError:  # not installed
+    except Exception:  # not installed, or a broken wheel
         return False
 
 
