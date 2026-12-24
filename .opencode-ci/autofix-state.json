@@ -148,7 +148,9 @@
         {
           "issue": 42,
           "at": "2026-12-24T02:05:11.700445339Z",
-          "outcome": "pending"
+          "outcome": "merged",
+          "sha": "c303cbe2c2c79a9bc37bbacf75e8505ae983d36a",
+          "ci": "green"
         }
       ]
     }
@@ -306,6 +308,14 @@
       "issue": 41,
       "at": "2026-12-24T02:07:17.856541607Z",
       "sha": "f96bf8a6977eaf01fb296baa282180adb208957a",
+      "ci": "green"
+    },
+    {
+      "type": "merge",
+      "fingerprint": "pr-42",
+      "issue": 42,
+      "at": "2026-12-24T02:10:04.812392739Z",
+      "sha": "c303cbe2c2c79a9bc37bbacf75e8505ae983d36a",
       "ci": "green"
     }
   ]
