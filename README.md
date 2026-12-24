@@ -71,7 +71,8 @@ $ ticker-news-signals pull --ticker ETH/USD --report
   contract (`ticker`, `timestamp`, `sentiment_score`, `article_count`,
   `novelty_flag`) is unchanged. Richer fields (cross-source counts,
   sentiment spread, sources, top headlines) are available via `--extended`
-  or the full result envelope.
+  or the full result envelope, and `--quality-out` writes that full
+  result/quality JSON alongside the NDJSON.
 - **Offline test suite.** 240+ tests, all mocked — CI and `pytest` never
   touch the network.
 
@@ -198,7 +199,9 @@ ticker-news-signals pull --ticker ETH --show-errors        # quality block on st
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07  # archived/EOD vectors
 ticker-news-signals history --ticker BTC --granularity hour --from 2026-01-08 --to 2026-01-09 --json
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --markdown
+ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --extended
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --output history.jsonl --append
+ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --quality-out history.quality.json
 ticker-news-signals sources                                # providers + availability + rpm
 ticker-news-signals sources --json                         # same, as a JSON document
 ticker-news-signals cache stats                            # disk-cache size / bounds (prune, clear, vacuum)
@@ -211,6 +214,23 @@ that wants a growing log MUST pass `--append`, because the default
 forever. Replacing a file that already holds records prints a warning naming
 how many were dropped.
 
+`--quality-out PATH` writes the full result document as a JSON sidecar next to
+the NDJSON: a bare `SignalResult` for one ticker, or the same envelope shape as
+`--json` for several (`history` writes a bare `HistoryResult` or the history
+envelope). It is rewritten on every run even with `--output --append`, so the
+append-only signal log keeps growing while the sidecar always describes the
+latest pull. `history` also accepts `--coverage-out` and `--quality` as
+aliases. `--extended` adds the derived fields to either command's NDJSON;
+`--append` is rejected with `--json` because a single envelope cannot be
+appended.
+
+Global flags before the subcommand control logging: `-v`/`--verbose` enables
+debug output, `--log-file PATH` overrides the JSON log file (default
+`$XDG_STATE_HOME/ticker-news-signals/logs/ticker-news-signals.log`), and
+`--no-log-file` disables file logging. Log lines and quality records pass
+through secret redaction, masking token/secret assignments, bearer values and
+long token-like strings as `[REDACTED]`.
+
 ### Historical (`history`)
 
 `history` reconstructs **past** signal vectors from the Internet Archive's
@@ -219,10 +239,13 @@ lists the captures, the nearest one per bucket is replayed with `id_`, and the
 archived feed bytes go through the same RSS parser and scoring as a live pull.
 No API key; the entanglement with the live pipeline is deliberate — same
 providers, same reconciliation, same sentiment backends. `--output` writes the
-reconstructed vectors as NDJSON, or the full envelope with `--json`; `--markdown`
-renders the same bucket table and source coverage as a Markdown block for an
-issue or PR. `--append` grows an existing NDJSON file instead of replacing it;
-it is rejected with `--json`, because a single envelope cannot be appended.
+reconstructed vectors as NDJSON (`--extended` adds the derived fields), or the
+full envelope with `--json`; `--markdown` renders the same bucket table and
+source coverage as a Markdown block for an issue or PR. `--quality-out` writes
+the full `HistoryResult`/coverage JSON sidecar (rewritten per run, even with
+`--append`; `--coverage-out` and `--quality` are aliases). `--append` grows an
+existing NDJSON file instead of replacing it; it is rejected with `--json`,
+because a single envelope cannot be appended.
 
 ```console
 $ ticker-news-signals history --ticker ETH --granularity day --from 2026-01-01 --to 2026-01-03 --report
@@ -381,6 +404,9 @@ headlines — low = agreement, high = contested), `sources`, and
 envelope: resolved identity, the extended signals, and the `data_quality`
 block. `--metrics` returns one flat scalar row per ticker with nulls for
 missing values — append rows straight into a DataFrame or a CSV.
+`--quality-out PATH` writes a single ticker's full `SignalResult` (or
+`HistoryResult`) document as a sidecar, or the multi-ticker envelope, and is
+rewritten every run even when the NDJSON output is appended to.
 
 Timestamps are UTC-hour-floored (`HH:00:00Z`); no records are emitted for
 empty hours; every article time is snapped with `floor_to_hour()`.
@@ -420,10 +446,13 @@ See [`.env.example`](.env.example) for the full list. The important ones:
 | `TNS_CRYPTOPANIC_TOKEN` | — | enables the CryptoPanic provider |
 | `TNS_GTRENDS` | — | `1` enables the keyless Google Trends provider (region from `TNS_COUNTRY`) |
 | `TNS_RSS_FEEDS` | curated set | `name=url` feeds for the rss provider |
-| `TNS_LOOKBACK_HOURS` | `1` | default aggregation window |
+| `TNS_LOOKBACK_HOURS` | `1` | default aggregation window (`--lookback-hours` overrides) |
 | `TNS_NOVELTY_MINUTES` | `15` | age that marks an hour as novel |
 | `TNS_RATE_LIMIT` | `60` | per-source requests/minute safety net |
 | `TNS_CACHE_PATH` | — | git-trackable SQLite cache file |
+| `TNS_SOCIAL` | `0` | `1` enables the separate social channel (or pass `--social`) |
+| `TNS_SOCIAL_SOURCES` | all | comma-separated social providers (`bluesky`, `mastodon`) |
+| `TNS_BLUESKY` / `TNS_MASTODON` | `1` | enable/disable the keyless social providers |
 
 Programmatic overrides use the immutable `Config`:
 
@@ -502,26 +531,31 @@ downloaded lazily on first use, never at import.
 GitHub Actions runs CI (`.github/workflows/ci.yml`) and a weekly notebook smoke
 test (`.github/workflows/notebook.yml`). Headless
 [opencode-ci](https://github.com/Cairnstew-Projects/opencode-ci) automation is applied by
-`.github/workflows/opencode-ci.yml` (events and manual dispatch) and
+`.github/workflows/opencode-ci.yml` (events and manual dispatch),
 `.github/workflows/opencode-scheduled.yml` (explicit daily schedule,
-`schedule-group: day`); both invoke the reusable `opencode-defaults.yml` and cover:
+`schedule-group: day`; both invoke the reusable `opencode-defaults.yml`), and
+`.github/workflows/opencode-failure-review.yml` (failed watched workflow runs,
+a daily safety-net schedule and manual dispatch; invokes `opencode-failures.yml`).
+Together they cover:
 
 | Builtin | Trigger |
 |---|---|
 | implement (`feature` template) | daily — recommend and implement one small feature PR |
 | harden + verify | daily on the anchored every-other-day cadence — harden + verify PR |
 | docs | daily on Thursdays UTC — documentation drift PR |
-| failure sweep + `ci-review` | manual dispatch or repository-owned opt-in schedule — file/update CI failure issues, budget-gated review |
+| failure sweep + `ci-review` | watched workflow failure, daily safety net, or manual dispatch — file/update deduplicated CI failure issues, run `ci-review`, publish upstream findings; repair dispatch is opt-in (`OPENCODE_FAILURE_REPAIR` or the manual repair input) |
 | issue fix/triage | issues / `opencode-fix` label / manual |
 | PR review | PR opened/synchronised, or dispatched by bot workflows |
 | upstream fallback poll | manual — poll filed upstream issues; repo-connect receivers handle closed/reopened events |
 | gate | push to `main`, manual — budget check only |
 
 Schedules (UTC): `opencode-scheduled.yml` daily `49 21 * * *`, harden anchor
-`2026-12-13`, docs day Thursday. The slots are spread against the other
-opencode-ci repositories. `triage`, `review`, and `fix-ci` are manual dispatch
-tasks; `failures`/`ci-review` are manual or opt-in schedules, and upstream
-events use repo-connect receivers.
+`2026-12-13`, docs day Thursday; `opencode-failure-review.yml` daily
+`45 5 * * *` as a failure-sweep safety net. The slots are spread against the
+other opencode-ci repositories. `triage`, `review`, and `fix-ci` are manual
+dispatch tasks; the failure-review caller runs `failures`/`ci-review`
+automatically on watched failures and its daily schedule, and upstream events
+use repo-connect receivers.
 `.github/workflows/upstream-setup.yml` creates upstream labels and runs
 diagnostics. Budget policy is `.opencode-ci.json` (3pp daily soft, 5pp hard);
 auth uses GitHub OIDC client ids passed by the caller, and the action exchanges
@@ -555,27 +589,37 @@ through.
 ```
 ticker_news_signals/
     __init__.py      # public API surface
-    cli.py           # pull / sources / cache / version commands
+    cli.py           # pull / history / sources / cache / version commands
+    client.py        # GNews backend wrapper (retry, normalisation)
     config.py        # env-driven immutable Config (+ FeedSpec)
     errors.py        # exception hierarchy (RateLimitExceeded carries structured detail)
     http.py          # per-source rate limiter, retry, circuit breaker
+    logging_config.py # JSON/human formatters, rotation, redaction filter
     cache.py         # Cache protocol: Memory / SQLite (git-trackable) / Null
-    models.py        # NewsArticle, SignalVector, DataQuality, SignalResult
+    models.py        # NewsArticle, SocialPost, SignalVector, DataQuality, SignalResult
     sentiment.py     # scorer registry: vader + lexicon + ensemble, register_backend()
     sentiment_ml.py  # optional cryptoBERT transformer backend (dependency-gated, [ml] extra)
     resolve.py       # ticker -> ResolvedTicker (name, search terms)
     reconcile.py     # cross-source dedupe + source coverage + dispersion
+    social.py        # social dedupe + engagement-weighted per-hour aggregation
+    quality.py       # shared quality block build/dedupe/merge
+    redaction.py     # secret redaction for logs and quality records
     history.py       # archived/wayback pipeline: coverage + per-source series
     pipeline.py      # orchestrator: concurrent providers -> vectors + quality
     render.py        # human report / markdown / flat metrics
     export.py        # extraction registry + JSONL/json writers (append-aware)
     store.py         # QueryCache: git-trackable whole-query store (save/load pulls)
+    utils.py         # UTC timestamp helpers + ticker normalisation
     providers/
         base.py          # NewsProvider contract + ProviderContext
+        setup.py         # shared provider preparation and teardown
+        feed.py          # RSS/Atom parsing + entry normalisation
         gnews.py         # keyless Google News RSS
         bingnews.py      # keyless Bing News search RSS (per-ticker + trending)
         gtrends.py       # keyless Daily Search Trends RSS, ticker-filtered (opt-in)
         rss.py           # configurable keyless feeds, ticker-filtered
+        bluesky.py       # keyless public post search (social)
+        mastodon.py      # keyless public tag timelines (social)
         wayback.py       # HISTORY: reconstruct headlines from archived RSS
         cryptopanic.py   # optional, credential-gated
 tests/               # offline suite (fakes + respx)

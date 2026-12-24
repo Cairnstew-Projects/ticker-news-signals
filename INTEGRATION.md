@@ -53,6 +53,12 @@ hour), `sentiment_std` (dispersion across the hour's headlines),
 disagreed on the hour's headlines; `0.0` for single-backend runs),
 `sources` (source names), `top_headlines` (most polarising headlines).
 
+`--quality-out PATH` writes the complete `SignalResult` / `HistoryResult`
+document (including `data_quality`, provenance and history coverage) as a JSON
+sidecar beside the NDJSON — a bare result for one ticker, or the envelope shape
+for several. The sidecar is rewritten every run even with `--append`, so it
+always describes the latest pull without touching the growing log.
+
 Timestamps are produced by `floor_to_hour()` in
 `ticker_news_signals/utils.py`: every article time is snapped to the start
 of its UTC hour (`HH:00:00`). No records are emitted for empty hours, so a
