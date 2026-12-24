@@ -525,6 +525,35 @@ class TestHistoryOutput:
         assert rebuilt.series[0].coverage is not None
         assert rebuilt.series[0].coverage.missing == 1
 
+    def test_quality_sidecar_status_stays_off_stdout_ndjson(
+        self, monkeypatch, tmp_path, capsys
+    ) -> None:
+        result = self._result()
+        monkeypatch.setattr("ticker_news_signals.history.fetch_history", lambda *a, **k: result)
+        sidecar = tmp_path / "history.quality.json"
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--quality-out",
+                str(sidecar),
+            ]
+        )
+
+        assert exit_code == 0
+        captured = capsys.readouterr()
+        records = [json.loads(line) for line in captured.out.splitlines()]
+        assert records == [result.vectors[0].to_dict()]
+        assert f"quality -> {sidecar}" in captured.err
+        assert sidecar.exists()
+
     def test_append_output_still_writes_quality_sidecar(
         self, monkeypatch, tmp_path, capsys
     ) -> None:
