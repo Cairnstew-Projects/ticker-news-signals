@@ -204,6 +204,11 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     p.add_argument(
+        "--sentiment",
+        default=None,
+        help="sentiment backend: vader (default), lexicon or ensemble",
+    )
+    p.add_argument(
         "--append",
         action="store_true",
         help="append to --output (NDJSON only) instead of replacing it",

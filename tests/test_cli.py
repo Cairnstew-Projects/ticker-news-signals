@@ -689,6 +689,35 @@ class TestHistoryOutput:
         )
         assert args.extended is True
 
+    def test_sentiment_flag_configures_history_backend(self, monkeypatch, capsys) -> None:
+        result = self._result()
+        seen = {}
+
+        def _fetch(*args, **kwargs):
+            seen["config"] = kwargs["config"]
+            return result
+
+        monkeypatch.setattr("ticker_news_signals.history.fetch_history", _fetch)
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--sentiment",
+                "lexicon",
+            ]
+        )
+
+        assert exit_code == 0
+        assert seen["config"].sentiment_backend == "lexicon"
+        capsys.readouterr()
+
     def test_json_output_writes_history_envelope(self, monkeypatch, tmp_path) -> None:
         result = self._result()
         monkeypatch.setattr("ticker_news_signals.history.fetch_history", lambda *a, **k: result)
