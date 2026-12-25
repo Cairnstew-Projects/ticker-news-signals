@@ -79,12 +79,10 @@ class MastodonProvider(NewsProvider):
     def fetch_social(self, asset: ResolvedTicker, *, max_results: int) -> tuple[SocialPost, ...]:
         limit = max(1, min(max_results, MAX_LIMIT))
         posts: list[SocialPost] = []
-        for instance in self.ctx.config.mastodon_instances:
+        for index, instance in enumerate(self.ctx.config.mastodon_instances):
             host = _instance_host(instance)
             if not host:
-                self.ctx.note_missing(
-                    f"social.mastodon.{instance}", "invalid Mastodon instance host"
-                )
+                self.ctx.note_missing(f"social.mastodon.{index}", "invalid Mastodon instance host")
                 continue
             platform = f"{self.name}:{host}"
             for tag in _tags(asset):

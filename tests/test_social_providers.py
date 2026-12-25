@@ -148,6 +148,20 @@ class TestMastodonProvider:
         assert ok is False
         assert reason is not None and "INSTANCES" in reason
 
+    def test_invalid_instance_missing_record_does_not_echo_raw_instance(self) -> None:
+        config = _fast_config(mastodon_instances=("user:SECRETPASS@mastodon.test",))
+        http = HttpClient(config=config)
+        try:
+            provider = MastodonProvider(_ctx(config, http))
+            assert provider.fetch_social(resolve_ticker("BTC"), max_results=10) == ()
+            assert provider.ctx.missing
+            assert all(
+                "SECRETPASS" not in item.field and "SECRETPASS" not in item.reason
+                for item in provider.ctx.missing
+            )
+        finally:
+            http.close()
+
     @pytest.mark.respx()
     def test_parses_tag_timelines_and_strips_html(self, respx_mock) -> None:
         for tag in ("btc", "bitcoin"):
