@@ -202,6 +202,7 @@ ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --mar
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --extended
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --output history.jsonl --append
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --quality-out history.quality.json
+ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --sentiment lexicon
 ticker-news-signals sources                                # providers + availability + rpm
 ticker-news-signals sources --json                         # same, as a JSON document
 ticker-news-signals cache stats                            # disk-cache size / bounds (prune, clear, vacuum)
