@@ -8,7 +8,7 @@ policy.
 
 from __future__ import annotations
 
-import time
+import calendar
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -31,7 +31,7 @@ def entry_published(entry: Any) -> str:
     parsed = entry.get("published_parsed") or entry.get("updated_parsed")
     if parsed is not None:
         try:
-            dt = datetime.fromtimestamp(time.mktime(parsed), tz=UTC)
+            dt = datetime.fromtimestamp(calendar.timegm(parsed), tz=UTC)
             return isoformat_utc(dt)
         except (OverflowError, ValueError, TypeError):
             pass
@@ -83,7 +83,7 @@ def read_feed(
     elif isinstance(raw, str):
         raw = raw.encode("utf-8", "replace")
     elif not isinstance(raw, (bytes, bytearray)):
-        raw = b""
+        raise TypeError(f"cached feed {cache_key!r} must be str or bytes, got {type(raw).__name__}")
 
     return feedparser.parse(bytes(raw)), was_cached
 

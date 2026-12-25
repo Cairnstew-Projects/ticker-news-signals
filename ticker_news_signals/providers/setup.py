@@ -9,8 +9,8 @@ the two orchestrators in sync.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 
 from ..cache import Cache
 from ..config import Config
@@ -28,6 +28,16 @@ class ProviderSetup:
     instance: NewsProvider | None = None
     skipped: SkippedSource | None = None
     setup_error: SourceErrorRecord | None = None
+
+
+@dataclass(slots=True)
+class ProviderSet:
+    """The successfully prepared providers plus the skipped/failed records."""
+
+    contexts: dict[str, ProviderContext] = field(default_factory=dict)
+    instances: dict[str, NewsProvider] = field(default_factory=dict)
+    skipped: list[SkippedSource] = field(default_factory=list)
+    setup_errors: list[SourceErrorRecord] = field(default_factory=list)
 
 
 def setup_provider(
@@ -82,6 +92,28 @@ def setup_provider(
     return ProviderSetup(context=context, instance=instance)
 
 
+def setup_providers(
+    classes: Iterable[type[NewsProvider]],
+    config: Config,
+    *,
+    http: HttpClient,
+    cache: Cache,
+    instantiate: Callable[[type[NewsProvider], ProviderContext], NewsProvider] | None = None,
+) -> ProviderSet:
+    """Prepare every provider class in *classes*, recording skips and failures."""
+    prepared = ProviderSet()
+    for cls in classes:
+        setup = setup_provider(cls, config, http=http, cache=cache, instantiate=instantiate)
+        if setup.setup_error is not None:
+            prepared.setup_errors.append(setup.setup_error)
+        if setup.skipped is not None:
+            prepared.skipped.append(setup.skipped)
+        if setup.context is not None and setup.instance is not None:
+            prepared.contexts[cls.name] = setup.context
+            prepared.instances[cls.name] = setup.instance
+    return prepared
+
+
 def close_providers(instances: dict[str, NewsProvider]) -> None:
     """Close every provider, never letting one teardown mask a result."""
     for provider in instances.values():
@@ -89,4 +121,4 @@ def close_providers(instances: dict[str, NewsProvider]) -> None:
             provider.close()
 
 
-__all__ = ["ProviderSetup", "close_providers", "setup_provider"]
+__all__ = ["ProviderSet", "ProviderSetup", "close_providers", "setup_provider", "setup_providers"]

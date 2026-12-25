@@ -232,19 +232,19 @@ def write_jsonl(
         The destination path, so callers can chain or report it.
     """
     path = Path(path)
-    records = list(documents)
+    lines = [dumps(document) for document in documents]
     dropped, ends_clean = _existing_records(path)
     mode = "a" if append else "w"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open(mode, encoding="utf-8") as fh:
         if append and dropped and not ends_clean:
             fh.write("\n")
-        for document in records:
-            fh.write(dumps(document) + "\n")
+        for line in lines:
+            fh.write(line + "\n")
     if dropped and not append:
         print(
             f"warning: {path} already held {dropped} record(s); this pull "
-            f"REPLACED them with {len(records)} record(s). Pass --append to "
+            f"REPLACED them with {len(lines)} record(s). Pass --append to "
             f"keep the history — the consumer dedupes repeated hours, so "
             f"appending is always safe.",
             file=sys.stderr,

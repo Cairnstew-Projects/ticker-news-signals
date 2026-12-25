@@ -25,6 +25,14 @@ def test_redact_sensitive_masks_query_token() -> None:
     assert "[REDACTED]" in cleaned
 
 
+def test_redact_sensitive_masks_json_encoded_fields() -> None:
+    text = '{"auth_token": "SECRET123", "api_key": "KEY456"}'
+    cleaned = redact_sensitive(text)
+    assert "SECRET123" not in cleaned
+    assert "KEY456" not in cleaned
+    assert "[REDACTED]" in cleaned
+
+
 def test_structured_formatter_redacts_exception_message() -> None:
     try:
         raise RuntimeError("request failed: https://api.example/?auth_token=SECRET123")
@@ -77,5 +85,22 @@ def test_provider_note_error_redacts_secret() -> None:
         )
         assert "SECRET123" not in record.message
         assert "[REDACTED]" in record.message
+    finally:
+        http.close()
+
+
+def test_provider_record_redacts_url_and_notes() -> None:
+    config = Config(cache_enabled=False)
+    http = HttpClient(config=config)
+    try:
+        ctx = ProviderContext(config=config, http=http, cache=NullCache())
+        record = ctx.record(
+            "rss:paid",
+            source="rss:paid",
+            url="https://feed.example/rss?token=SECRET123",
+            notes=("auth_token=SECRET456",),
+        )
+        assert record.url is not None and "SECRET123" not in record.url
+        assert all("SECRET456" not in note for note in record.notes)
     finally:
         http.close()

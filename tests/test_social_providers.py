@@ -142,6 +142,11 @@ class TestMastodonProvider:
         )
         assert ok is False
         assert reason is not None and "INSTANCES" in reason
+        ok, reason = MastodonProvider.available(
+            _fast_config(mastodon_enabled=True, mastodon_instances=("user:pass@mastodon.test",))
+        )
+        assert ok is False
+        assert reason is not None and "INSTANCES" in reason
 
     @pytest.mark.respx()
     def test_parses_tag_timelines_and_strips_html(self, respx_mock) -> None:
