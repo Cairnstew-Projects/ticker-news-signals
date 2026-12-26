@@ -26,7 +26,7 @@ what a full wiring pass looks like.
 
 `cli.py pull` writes JSONL — one record per **per-(ticker, UTC hour)**
 signal vector. Every record round-trips through `json.dumps` (see
-`SignalVector.to_dict()` in `ticker_news_signals/models.py`):
+`SignalVector.to_dict()` in `ticker_news_signals/models/signals.py`):
 
 ```json
 {

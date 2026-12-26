@@ -258,6 +258,7 @@ def setup_logging(
     # Remove any pre-existing handlers (idempotent re-calls).
     for h in list(pkg_logger.handlers):
         pkg_logger.removeHandler(h)
+        h.close()
 
     pkg_logger.setLevel(min(level, file_level))
     pkg_logger.propagate = False

@@ -597,7 +597,7 @@ ticker_news_signals/
     http.py          # per-source rate limiter, retry, circuit breaker
     logging_config.py # JSON/human formatters, rotation, redaction filter
     cache.py         # Cache protocol: Memory / SQLite (git-trackable) / Null
-    models.py        # NewsArticle, SocialPost, SignalVector, DataQuality, SignalResult
+    models/          # typed models: articles, posts, signals, quality, results, history
     sentiment.py     # scorer registry: vader + lexicon + ensemble, register_backend()
     sentiment_ml.py  # optional cryptoBERT transformer backend (dependency-gated, [ml] extra)
     resolve.py       # ticker -> ResolvedTicker (name, search terms)
