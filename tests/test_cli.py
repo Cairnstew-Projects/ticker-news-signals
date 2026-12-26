@@ -474,6 +474,35 @@ class TestHistoryOutput:
         assert args.append is True
         assert args.quality_out == "history.quality.json"
 
+    def test_iso_datetime_bounds_accept_z_and_offsets(self, monkeypatch, capsys) -> None:
+        result = self._result()
+        seen = {}
+
+        def _fetch(*args, **kwargs):
+            seen["start"] = kwargs["start"]
+            seen["end"] = kwargs["end"]
+            return result
+
+        monkeypatch.setattr("ticker_news_signals.history.fetch_history", _fetch)
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01T00:00:00Z",
+                "--to",
+                "2026-01-02T12:00:00+02:00",
+            ]
+        )
+
+        assert exit_code == 0
+        assert seen["start"] == datetime(2026, 1, 1, tzinfo=UTC)
+        assert seen["end"] == datetime(2026, 1, 2, 10, tzinfo=UTC)
+        capsys.readouterr()
+
     def test_quality_out_aliases_parse(self) -> None:
         for flag in ("--coverage-out", "--quality"):
             args = _build_parser().parse_args(

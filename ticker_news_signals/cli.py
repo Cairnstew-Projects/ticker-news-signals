@@ -419,16 +419,12 @@ def _records(results: list, *, extended: bool, social: bool = False) -> list[dic
 
 
 def _parse_iso(value: str):
-    from datetime import UTC, datetime
+    from ticker_news_signals.utils import iso_to_dt
 
-    text = value.strip()
-    for fmt in ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
-        try:
-            parsed = datetime.strptime(text, fmt)
-            return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
-        except ValueError:
-            continue
-    raise ValueError(f"cannot parse date {value!r} (use YYYY-MM-DD or ISO datetime)")
+    try:
+        return iso_to_dt(value.strip())
+    except ValueError as exc:
+        raise ValueError(f"cannot parse date {value!r} (use YYYY-MM-DD or ISO datetime)") from exc
 
 
 def cmd_history(args: argparse.Namespace) -> None:
