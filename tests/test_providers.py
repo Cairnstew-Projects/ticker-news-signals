@@ -126,6 +126,17 @@ class TestRssProvider:
         assert ok is False
         assert reason is not None and "TNS_RSS_FEEDS" in reason
 
+    @pytest.mark.respx()
+    def test_zero_max_results_returns_none(self, respx_mock) -> None:
+        respx_mock.get("https://coinpulse.example/rss").mock(
+            return_value=httpx.Response(200, content=_RSS.encode("utf-8"))
+        )
+        config = _fast_config(rss_feeds=(FeedSpec("coinpulse", "https://coinpulse.example/rss"),))
+        http = HttpClient(config=config)
+        provider = RssProvider(_ctx(config, http))
+        assert provider.fetch_news(ASSET, max_results=0) == ()
+        http.close()
+
     def test_corrupt_cached_feed_is_recorded_not_silently_empty(self) -> None:
         config = _fast_config(rss_feeds=(FeedSpec("coinpulse", "https://coinpulse.example/rss"),))
         http = HttpClient(config=config)
@@ -255,6 +266,17 @@ class TestBingNewsProvider:
         provider = BingNewsProvider(_ctx(config, http))
         articles = provider.fetch_trending(max_results=10)
         assert len(articles) == 2  # trending has no ticker filter
+        http.close()
+
+    @pytest.mark.respx()
+    def test_zero_max_results_returns_none(self, respx_mock) -> None:
+        respx_mock.get(SEARCH_URL).mock(
+            return_value=httpx.Response(200, content=_BING_RSS.encode())
+        )
+        config = _fast_config()
+        http = HttpClient(config=config)
+        provider = BingNewsProvider(_ctx(config, http))
+        assert provider.fetch_news(ASSET, max_results=0) == ()
         http.close()
 
     @pytest.mark.respx()
@@ -432,6 +454,17 @@ class TestGtrendsProvider:
         provider = GtrendsProvider(_ctx(config, http))
         with pytest.raises(RateLimitExceeded):
             provider.fetch_news(ASSET, max_results=10)
+        http.close()
+
+    @pytest.mark.respx()
+    def test_zero_max_results_returns_none(self, respx_mock) -> None:
+        respx_mock.get(TRENDS_RSS_URL, params={"geo": "US"}).mock(
+            return_value=httpx.Response(200, content=_TRENDS_RSS.encode("utf-8"))
+        )
+        config = _fast_config(gtrends_enabled=True)
+        http = HttpClient(config=config)
+        provider = GtrendsProvider(_ctx(config, http))
+        assert provider.fetch_news(ASSET, max_results=0) == ()
         http.close()
 
     @pytest.mark.respx()

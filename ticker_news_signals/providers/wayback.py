@@ -43,7 +43,7 @@ from ..models import NewsArticle
 from ..resolve import ResolvedTicker
 from ..utils import MAX_HISTORY_BUCKETS
 from .base import NewsProvider
-from .feed import article_from_entry, read_feed
+from .feed import articles_from_entries, read_feed
 
 #: CDX search endpoint (keyless). ``limit`` bound per query.
 CDX_URL = "https://web.archive.org/cdx/search/cdx"
@@ -236,18 +236,13 @@ class WaybackProvider(NewsProvider):
             return []
 
         entries = getattr(parsed, "entries", []) or []
-        articles: list[NewsArticle] = []
         publisher = str(parsed.feed.get("title") or feed.name)
-        for entry in entries:
-            article = article_from_entry(
-                entry,
-                source=f"wayback:{feed.name}",
-                publisher=publisher,
-                asset=asset,
-            )
-            if article is None:
-                continue
-            articles.append(article)
+        articles = articles_from_entries(
+            entries,
+            source=f"wayback:{feed.name}",
+            publisher=publisher,
+            asset=asset,
+        )
 
         self.ctx.record(
             f"wayback:{feed.name}:{ts}",

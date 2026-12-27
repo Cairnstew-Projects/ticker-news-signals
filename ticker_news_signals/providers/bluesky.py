@@ -59,6 +59,8 @@ class BlueskyProvider(NewsProvider):
         return min(config.rate_limit_rpm, 30)
 
     def fetch_social(self, asset: ResolvedTicker, *, max_results: int) -> tuple[SocialPost, ...]:
+        if max_results < 0:
+            raise ValueError(f"max_results must be >= 0, got {max_results}")
         query = asset.search_query
         limit = max(1, min(max_results, MAX_LIMIT))
         cache_key = f"bluesky:social:{query}:{limit}"
@@ -75,6 +77,8 @@ class BlueskyProvider(NewsProvider):
         posts: list[SocialPost] = []
         raw_posts = cached.get("posts") if isinstance(cached, dict) else None
         for entry in raw_posts or ():
+            if len(posts) >= max_results:
+                break
             if not isinstance(entry, dict):
                 continue
             record_raw = entry.get("record")
@@ -106,8 +110,6 @@ class BlueskyProvider(NewsProvider):
                     lang=_lang(record),
                 )
             )
-            if len(posts) >= max_results:
-                break
 
         self.ctx.record(
             "bluesky:social",

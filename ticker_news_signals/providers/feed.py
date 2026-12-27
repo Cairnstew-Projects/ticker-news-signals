@@ -9,6 +9,7 @@ policy.
 from __future__ import annotations
 
 import calendar
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -62,6 +63,42 @@ def article_from_entry(
     )
 
 
+def articles_from_entries(
+    entries: Iterable[Any],
+    *,
+    source: str,
+    publisher: str | Callable[[Any], str],
+    asset: ResolvedTicker | None = None,
+    max_results: int | None = None,
+) -> list[NewsArticle]:
+    """Normalise entries, applying the asset filter and result cap.
+
+    ``max_results=None`` leaves the count unbounded (the caller already bounded
+    the entry list); ``max_results=0`` yields no articles and a negative cap is
+    rejected.
+    """
+    if max_results is not None:
+        if max_results < 0:
+            raise ValueError(f"max_results must be >= 0, got {max_results}")
+        if max_results == 0:
+            return []
+    articles: list[NewsArticle] = []
+    for entry in entries:
+        resolved_publisher = publisher(entry) if callable(publisher) else publisher
+        article = article_from_entry(
+            entry,
+            source=source,
+            publisher=resolved_publisher,
+            asset=asset,
+        )
+        if article is None:
+            continue
+        articles.append(article)
+        if max_results is not None and len(articles) >= max_results:
+            break
+    return articles
+
+
 def read_feed(
     ctx: ProviderContext,
     *,
@@ -88,4 +125,4 @@ def read_feed(
     return feedparser.parse(bytes(raw)), was_cached
 
 
-__all__ = ["article_from_entry", "entry_published", "read_feed"]
+__all__ = ["article_from_entry", "articles_from_entries", "entry_published", "read_feed"]

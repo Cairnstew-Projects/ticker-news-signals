@@ -59,6 +59,10 @@ class TestRetryAfterParsing:
     def test_hostile_value_clamped(self) -> None:
         assert parse_retry_after(httpx.Headers({"Retry-After": "999999"})) == MAX_RETRY_AFTER
 
+    def test_non_finite_values_are_ignored(self) -> None:
+        assert parse_retry_after(httpx.Headers({"Retry-After": "nan"})) is None
+        assert parse_retry_after(httpx.Headers({"x-ratelimit-reset": "inf"})) is None
+
 
 class TestRateLimiter:
     def test_intervals_spaced_by_rpm(self) -> None:
@@ -138,6 +142,33 @@ class TestThrottle:
         assert client.get_json(URL) == {"ok": True}
         assert route.call_count == 2
         assert any(delay >= MIN_429_DELAY for delay in sleeps)
+        client.close()
+
+    @pytest.mark.respx()
+    def test_hostile_rate_limit_headers_do_not_crash(self, respx_mock) -> None:
+        route = respx_mock.get(URL).mock(
+            return_value=httpx.Response(
+                429,
+                headers={
+                    "Retry-After": "nan",
+                    "X-RateLimit-Limit": "inf",
+                    "X-RateLimit-Remaining": "inf",
+                },
+            )
+        )
+        client = HttpClient(
+            config=Config(
+                max_retries=0,
+                retry_base_delay=0.01,
+                retry_max_delay=0.01,
+                rate_limit_rpm=1000,
+            )
+        )
+        with pytest.raises(RateLimitExceeded) as excinfo:
+            client.get_json(URL)
+        assert excinfo.value.limit is None
+        assert excinfo.value.remaining is None
+        assert route.call_count == 1
         client.close()
 
     @pytest.mark.respx()

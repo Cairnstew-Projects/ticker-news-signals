@@ -79,6 +79,8 @@ class GtrendsProvider(NewsProvider):
     # -- capability hook -----------------------------------------------------
 
     def fetch_news(self, asset: ResolvedTicker, *, max_results: int) -> tuple[NewsArticle, ...]:
+        if max_results < 0:
+            raise ValueError(f"max_results must be >= 0, got {max_results}")
         geo = (self.ctx.config.country or "US").upper()
         source = f"{self.name}:{geo}"
         cache_key = f"gtrends:{geo}"
@@ -94,6 +96,8 @@ class GtrendsProvider(NewsProvider):
 
         articles: list[NewsArticle] = []
         for entry in entries[:_MAX_ENTRIES]:
+            if len(articles) >= max_results:
+                break
             term = str(entry.get("title") or "").strip()
             if not term or not asset.matches(term):
                 continue
@@ -111,8 +115,6 @@ class GtrendsProvider(NewsProvider):
                     source=source,
                 )
             )
-            if len(articles) >= max_results:
-                break
 
         if not entries:
             # An empty parse usually means the endpoint changed shape, not that
