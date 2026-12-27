@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from ticker_news_signals.export import write_jsonl
 
 # Two records so `lines_before` is 2 and the *second* record can also be
@@ -142,6 +143,17 @@ def test_append_repairs_a_file_whose_last_line_was_cut_short(tmp_path: Path) -> 
         "the torn line must be left exactly as it was, on a line of its own"
     )
     assert json.loads(lines[1])["timestamp"] == "2026-10-03T01:00:00Z"
+
+
+def test_failed_serialization_does_not_replace_existing_file(tmp_path: Path) -> None:
+    out = tmp_path / "news.jsonl"
+    write_jsonl(out, [_record(1), _record(2, sentinel=True)])
+    before = out.read_bytes()
+
+    with pytest.raises(TypeError):
+        write_jsonl(out, [_record(3), object()])
+
+    assert out.read_bytes() == before
 
 
 def test_cli_accepts_append_and_defaults_off() -> None:

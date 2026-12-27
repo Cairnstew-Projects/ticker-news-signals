@@ -6,6 +6,9 @@ No test touches a real feed.
 
 from __future__ import annotations
 
+import os
+import time
+
 import httpx
 import pytest
 from ticker_news_signals.cache import MemoryCache
@@ -123,6 +126,17 @@ class TestRssProvider:
         assert ok is False
         assert reason is not None and "TNS_RSS_FEEDS" in reason
 
+    def test_corrupt_cached_feed_is_recorded_not_silently_empty(self) -> None:
+        config = _fast_config(rss_feeds=(FeedSpec("coinpulse", "https://coinpulse.example/rss"),))
+        http = HttpClient(config=config)
+        ctx = _ctx(config, http)
+        ctx.cache.set("rss:coinpulse", 123, 60)
+        provider = RssProvider(ctx)
+        assert provider.fetch_news(ASSET, max_results=10) == ()
+        assert len(ctx.errors) == 1
+        assert "must be str or bytes" in ctx.errors[0].message
+        http.close()
+
     @pytest.mark.respx()
     def test_one_throttled_feed_does_not_suppress_the_others(self, respx_mock) -> None:
         """Per-feed breakers: a 429 on one feed must not short-circuit the rest."""
@@ -183,6 +197,25 @@ _BING_RSS = """<?xml version="1.0" encoding="utf-8"?>
   </channel>
 </rss>
 """
+
+
+class TestFeedHelpers:
+    @pytest.mark.skipif(not hasattr(time, "tzset"), reason="requires time.tzset")
+    def test_entry_published_treats_struct_time_as_utc(self, monkeypatch) -> None:
+        from ticker_news_signals.providers.feed import entry_published
+
+        previous = os.environ.get("TZ")
+        monkeypatch.setenv("TZ", "America/New_York")
+        time.tzset()
+        try:
+            stamp = time.struct_time((2026, 10, 9, 14, 20, 0, 4, 282, 0))
+            assert entry_published({"published_parsed": stamp}) == "2026-10-09T14:20:00Z"
+        finally:
+            if previous is None:
+                monkeypatch.delenv("TZ", raising=False)
+            else:
+                monkeypatch.setenv("TZ", previous)
+            time.tzset()
 
 
 class TestBingNewsProvider:

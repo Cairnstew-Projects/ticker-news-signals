@@ -14,6 +14,7 @@ single instance's outage or coverage pattern stays visible in ``sources``.
 
 from __future__ import annotations
 
+import re
 from typing import Any, ClassVar
 
 from ..capabilities import Capability
@@ -41,8 +42,18 @@ def _tags(asset: ResolvedTicker) -> list[str]:
     return tags
 
 
+_HOST_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?")
+
+
 def _instance_host(instance: str) -> str:
-    return instance.strip().removeprefix("https://").removeprefix("http://").rstrip("/")
+    host = instance.strip()
+    lowered = host.lower()
+    for scheme in ("https://", "http://"):
+        if lowered.startswith(scheme):
+            host = host[len(scheme) :]
+            break
+    host = host.rstrip("/")
+    return host if _HOST_RE.fullmatch(host) else ""
 
 
 class MastodonProvider(NewsProvider):
@@ -57,6 +68,8 @@ class MastodonProvider(NewsProvider):
             return False, "disabled (set TNS_MASTODON=1 to enable Mastodon)"
         if not config.mastodon_instances:
             return False, "no instances configured (set TNS_MASTODON_INSTANCES)"
+        if not any(_instance_host(instance) for instance in config.mastodon_instances):
+            return False, "no valid instances configured (set TNS_MASTODON_INSTANCES to hosts)"
         return True, None
 
     @classmethod
@@ -66,9 +79,10 @@ class MastodonProvider(NewsProvider):
     def fetch_social(self, asset: ResolvedTicker, *, max_results: int) -> tuple[SocialPost, ...]:
         limit = max(1, min(max_results, MAX_LIMIT))
         posts: list[SocialPost] = []
-        for instance in self.ctx.config.mastodon_instances:
+        for index, instance in enumerate(self.ctx.config.mastodon_instances):
             host = _instance_host(instance)
             if not host:
+                self.ctx.note_missing(f"social.mastodon.{index}", "invalid Mastodon instance host")
                 continue
             platform = f"{self.name}:{host}"
             for tag in _tags(asset):

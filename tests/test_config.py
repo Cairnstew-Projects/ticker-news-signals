@@ -129,6 +129,23 @@ class TestEnv:
         with pytest.raises(ValueError, match="max_results"):
             Config(max_results=-1)
 
+    def test_rejects_malformed_env_values(self, monkeypatch) -> None:
+        import pytest
+
+        monkeypatch.setenv("TNS_MAX_RESULTS", "many")
+        with pytest.raises(ValueError, match="TNS_MAX_RESULTS"):
+            Config.from_env()
+        monkeypatch.delenv("TNS_MAX_RESULTS")
+
+        monkeypatch.setenv("TNS_TIMEOUT", "soon")
+        with pytest.raises(ValueError, match="TNS_TIMEOUT"):
+            Config.from_env()
+        monkeypatch.delenv("TNS_TIMEOUT")
+
+        monkeypatch.setenv("TNS_GTRENDS", "sometimes")
+        with pytest.raises(ValueError, match="TNS_GTRENDS"):
+            Config.from_env()
+
 
 class TestFeeds:
     def test_parse_name_url_pairs(self) -> None:

@@ -106,6 +106,7 @@ DEFAULT_RSS_FEEDS_RAW: tuple[tuple[str, str], ...] = (
 )
 
 _TRUE = frozenset({"1", "true", "yes", "on"})
+_FALSE = frozenset({"0", "false", "no", "off"})
 
 #: Default ceiling on a single HTTP response body (10 MiB).
 DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
@@ -151,7 +152,12 @@ def _env_bool(name: str, default: bool) -> bool:
     raw = _env_opt(name)
     if raw is None:
         return default
-    return raw.lower() in _TRUE
+    lowered = raw.lower()
+    if lowered in _TRUE:
+        return True
+    if lowered in _FALSE:
+        return False
+    raise ValueError(f"{name} must be a boolean (1/0, true/false, yes/no, on/off), got {raw!r}")
 
 
 def _env_int(name: str, default: int) -> int:
@@ -160,8 +166,8 @@ def _env_int(name: str, default: int) -> int:
         return default
     try:
         return int(raw)
-    except ValueError:
-        return default
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer, got {raw!r}") from exc
 
 
 def _env_float(name: str, default: float) -> float:
@@ -170,8 +176,8 @@ def _env_float(name: str, default: float) -> float:
         return default
     try:
         return float(raw)
-    except ValueError:
-        return default
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a number, got {raw!r}") from exc
 
 
 def _env_tuple(name: str) -> tuple[str, ...] | None:

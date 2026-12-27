@@ -58,10 +58,10 @@ class ProviderContext:
         prov = Provenance(
             source=source,
             fetched_at=fetched_at or datetime.now(UTC),
-            url=url,
+            url=redact_sensitive(url) if url else None,
             cached=cached,
             article_count=article_count,
-            notes=notes,
+            notes=tuple(redact_sensitive(note) for note in notes),
         )
         self.provenance[key] = prov
         return prov

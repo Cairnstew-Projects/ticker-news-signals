@@ -37,11 +37,9 @@ from .models import (
     HistorySeries,
     NewsArticle,
     SignalVector,
-    SkippedSource,
-    SourceErrorRecord,
 )
-from .providers import NewsProvider, ProviderContext
-from .providers.setup import close_providers, setup_provider
+from .providers import NewsProvider
+from .providers.setup import close_providers, setup_providers
 from .providers.wayback import WaybackProvider
 from .quality import build_quality
 from .reconcile import dedupe, sentiment_dispersion
@@ -142,21 +140,11 @@ class HistoryRunner:
 
         cache = build_cache(config)
         http = HttpClient(config=config)
-        contexts: dict[str, ProviderContext] = {}
-        instances: dict[str, NewsProvider] = {}
-        skipped: list[SkippedSource] = []
-        setup_errors: list[SourceErrorRecord] = []
-
-        for cls in self._classes:
-            setup = setup_provider(cls, config, http=http, cache=cache)
-            if setup.setup_error is not None:
-                setup_errors.append(setup.setup_error)
-            if setup.skipped is not None:
-                skipped.append(setup.skipped)
-            if setup.context is None or setup.instance is None:
-                continue
-            contexts[cls.name] = setup.context
-            instances[cls.name] = setup.instance
+        prepared = setup_providers(self._classes, config, http=http, cache=cache)
+        contexts = prepared.contexts
+        instances = prepared.instances
+        skipped = prepared.skipped
+        setup_errors = prepared.setup_errors
 
         raw_articles: list[NewsArticle] = []
         try:

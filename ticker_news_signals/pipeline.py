@@ -41,7 +41,7 @@ from .models import (
     SourceErrorRecord,
 )
 from .providers import GNewsProvider, NewsProvider, ProviderContext, registry, select
-from .providers.setup import close_providers, setup_provider
+from .providers.setup import close_providers, setup_providers
 from .quality import build_quality, merge_quality
 from .reconcile import DedupeResult, dedupe, sentiment_dispersion
 from .resolve import ResolvedTicker, resolve_ticker
@@ -190,29 +190,28 @@ def _prepare_providers(
     news pass can never call ``fetch_social`` (and vice versa).
     """
     chosen = _chosen_providers(config, providers=providers, client=client, sources=sources)
-    prepared = _PreparedProviders(contexts={}, instances={}, skipped=[], setup_errors=[], plan=[])
-    for cls in chosen:
-        if not (cls.supports & caps):
-            # A provider that cannot answer this channel is not even
-            # instantiated: a news run never touches a social adapter.
-            continue
-        setup = setup_provider(
-            cls,
-            config,
-            http=http,
-            cache=cache,
-            instantiate=lambda provider_cls, context: _instantiate(provider_cls, context, client),
-        )
-        if setup.setup_error is not None:
-            prepared.setup_errors.append(setup.setup_error)
-        if setup.skipped is not None:
-            prepared.skipped.append(setup.skipped)
-        if setup.context is None or setup.instance is None:
-            continue
-        prepared.contexts[cls.name] = setup.context
-        prepared.instances[cls.name] = setup.instance
-        prepared.plan.extend((cls.name, cap) for cap in _ordered_caps(cls.supports) if cap in caps)
-    return prepared
+    eligible = [cls for cls in chosen if cls.supports & caps]
+    prepared_set = setup_providers(
+        eligible,
+        config,
+        http=http,
+        cache=cache,
+        instantiate=lambda provider_cls, context: _instantiate(provider_cls, context, client),
+    )
+    plan = [
+        (cls.name, cap)
+        for cls in eligible
+        if cls.name in prepared_set.instances
+        for cap in _ordered_caps(cls.supports)
+        if cap in caps
+    ]
+    return _PreparedProviders(
+        contexts=prepared_set.contexts,
+        instances=prepared_set.instances,
+        skipped=prepared_set.skipped,
+        setup_errors=prepared_set.setup_errors,
+        plan=plan,
+    )
 
 
 def _run_plan(
