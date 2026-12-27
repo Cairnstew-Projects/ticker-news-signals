@@ -241,6 +241,12 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=["stats", "prune", "clear", "vacuum"],
         help="what to do (default: stats)",
     )
+    p.add_argument(
+        "file",
+        nargs="?",
+        default=None,
+        help="cache file (default: --path or TNS_CACHE_PATH env)",
+    )
     p.add_argument("--path", default=None, help="cache file (default: TNS_CACHE_PATH env)")
     p.set_defaults(func=cmd_cache)
 
@@ -567,7 +573,9 @@ def cmd_cache(args: argparse.Namespace) -> None:
     from ticker_news_signals.config import Config
 
     config = Config.from_env()
-    raw = args.path or (str(config.cache_path) if config.cache_path else None)
+    if args.path and args.file:
+        raise ValueError("specify the cache path either positionally or with --path, not both")
+    raw = args.file or args.path or (str(config.cache_path) if config.cache_path else None)
     path = Path(raw) if raw else Path("ticker_news_signals_cache.sqlite3")
     cache = SQLiteCache(path)
     try:
