@@ -91,6 +91,17 @@ class TestBlueskyProvider:
         http.close()
 
     @pytest.mark.respx()
+    def test_zero_max_results_returns_none(self, respx_mock) -> None:
+        respx_mock.get(SEARCH_URL, params={"q": "Bitcoin", "limit": 1, "sort": "latest"}).mock(
+            return_value=httpx.Response(200, json=_BLUESKY_PAYLOAD)
+        )
+        config = _fast_config()
+        http = HttpClient(config=config)
+        provider = BlueskyProvider(_ctx(config, http))
+        assert provider.fetch_social(resolve_ticker("BTC"), max_results=0) == ()
+        http.close()
+
+    @pytest.mark.respx()
     def test_malformed_engagement_counts_do_not_drop_post(self, respx_mock) -> None:
         payload = {
             "posts": [

@@ -43,30 +43,29 @@ def dedupe_posts(posts: Iterable[SocialPost]) -> SocialDedupe:
     """
     result = SocialDedupe()
     sources: dict[str, list[str]] = defaultdict(list)
-    seen_urls: set[str] = set()
-    seen_texts: set[str] = set()
+    seen_urls: dict[str, str] = {}
+    seen_texts: dict[str, str] = {}
     for post in posts:
         url_key = post.dedupe_key if post.url.strip() else ""
         normalized = " ".join(post.text.lower().split())
         text_key = f"{post.platform}:text:{normalized}" if normalized else ""
-        key = url_key or text_key
-        if not key:
+        if not (url_key or text_key):
             continue
-        duplicate_by_url = bool(url_key and url_key in seen_urls)
-        duplicate_by_text = bool(text_key and text_key in seen_texts)
-        if not (duplicate_by_url or duplicate_by_text):
+        canonical = seen_urls.get(url_key) if url_key else None
+        if canonical is None and text_key:
+            canonical = seen_texts.get(text_key)
+        if canonical is None:
+            canonical = url_key or text_key
             result.posts.append(post)
-            sources[key].append(post.platform)
+            sources[canonical].append(post.platform)
         else:
             result.duplicates_removed += 1
-            # Credit the story that survived, not the discarded duplicate's key.
-            canonical = url_key if duplicate_by_url else text_key
             if post.platform and post.platform not in sources[canonical]:
                 sources[canonical].append(post.platform)
         if url_key:
-            seen_urls.add(url_key)
+            seen_urls[url_key] = canonical
         if text_key:
-            seen_texts.add(text_key)
+            seen_texts[text_key] = canonical
     result.sources_by_key = {key: tuple(vals) for key, vals in sources.items()}
     return result
 

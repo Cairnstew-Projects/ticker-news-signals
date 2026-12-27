@@ -12,6 +12,7 @@ sources with a thread pool instead.
 
 from __future__ import annotations
 
+import math
 import random
 import threading
 import time
@@ -46,8 +47,11 @@ def _header_int(headers: httpx.Headers, *names: str) -> int | None:
         raw = headers.get(name)
         if raw:
             try:
-                return int(float(raw))
-            except ValueError:
+                value = float(raw)
+                if not math.isfinite(value):
+                    continue
+                return int(value)
+            except (ValueError, OverflowError):
                 continue
     return None
 
@@ -65,7 +69,7 @@ def parse_retry_after(
     raw = headers.get("retry-after")
     if raw:
         try:
-            return max(0.0, min(ceiling, float(raw)))
+            value = float(raw)
         except ValueError:
             try:  # HTTP-date form
                 from email.utils import parsedate_to_datetime
@@ -74,6 +78,9 @@ def parse_retry_after(
                 return max(0.0, min(ceiling, delta))
             except (TypeError, ValueError, IndexError):
                 pass
+        else:
+            if math.isfinite(value):
+                return max(0.0, min(ceiling, value))
     for name in ("x-ratelimit-reset", "ratelimit-reset", "x-rate-limit-reset"):
         raw = headers.get(name)
         if not raw:
@@ -81,6 +88,8 @@ def parse_retry_after(
         try:
             value = float(raw)
         except ValueError:
+            continue
+        if not math.isfinite(value):
             continue
         # Values below ~1e9 cannot be epoch seconds; treat them as relative.
         delta = value - now if value > 1_000_000_000 else value

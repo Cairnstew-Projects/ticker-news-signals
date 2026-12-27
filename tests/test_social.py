@@ -67,6 +67,8 @@ class TestDedupe:
         result = dedupe_posts([a, b])
         assert result.posts == [a]
         assert result.duplicates_removed == 1
+        assert list(result.sources_by_key) == [a.dedupe_key]
+        assert result.sources_by_key[a.dedupe_key] == ("reddit",)
 
 
 class TestWeighting:

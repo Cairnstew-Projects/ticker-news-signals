@@ -24,7 +24,7 @@ from ..http import HttpClient
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
 from .base import NewsProvider, ProviderContext
-from .feed import article_from_entry, read_feed
+from .feed import articles_from_entries, read_feed
 
 #: A generous ceiling on entries considered per feed before filtering; feeds can
 #: carry hundreds of items and we only want the recent tail.
@@ -99,20 +99,14 @@ class RssProvider(NewsProvider):
             http=self._views[feed.name],
         )
         entries = getattr(parsed, "entries", []) or []
-        articles: list[NewsArticle] = []
         publisher = str(parsed.feed.get("title") or feed.name)
-        for entry in entries[:_MAX_ENTRIES_PER_FEED]:
-            article = article_from_entry(
-                entry,
-                source=feed.provenance_source(),
-                publisher=publisher,
-                asset=asset,
-            )
-            if article is None:
-                continue
-            articles.append(article)
-            if len(articles) >= max_results:
-                break
+        articles = articles_from_entries(
+            entries[:_MAX_ENTRIES_PER_FEED],
+            source=feed.provenance_source(),
+            publisher=publisher,
+            asset=asset,
+            max_results=max_results,
+        )
 
         self.ctx.record(
             f"rss:{feed.name}",
