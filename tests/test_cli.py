@@ -108,6 +108,30 @@ class TestCacheCommand:
         assert len(cache) == 0
         cache.close()
 
+    def test_positional_path_is_accepted(self, tmp_path, capsys) -> None:
+        """`cache stats <path>` works as documented for a query-store file."""
+        from ticker_news_signals.cache import SQLiteCache
+
+        path = tmp_path / "queries.sqlite3"
+        cache = SQLiteCache(path)
+        cache.set("query:signal:ETH", {"ticker": "ETH_USD"}, -1)
+        cache.close()
+
+        exit_code = cli.main(["--no-log-file", "cache", "stats", str(path)])
+
+        assert exit_code == 0
+        out = capsys.readouterr().out
+        assert "1 entries" in out
+        assert str(path) in out
+
+    def test_rejects_both_path_forms(self, tmp_path, capsys) -> None:
+        path = tmp_path / "cache.sqlite3"
+
+        exit_code = cli.main(["--no-log-file", "cache", "stats", str(path), "--path", str(path)])
+
+        assert exit_code == 1
+        assert "not both" in capsys.readouterr().err
+
 
 class TestPullWithoutNetwork:
     def test_metrics_output_writes_flat_rows(self, monkeypatch, tmp_path, capsys) -> None:

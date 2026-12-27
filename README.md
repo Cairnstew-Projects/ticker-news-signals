@@ -205,7 +205,7 @@ ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --qua
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --sentiment lexicon
 ticker-news-signals sources                                # providers + availability + rpm
 ticker-news-signals sources --json                         # same, as a JSON document
-ticker-news-signals cache stats                            # disk-cache size / bounds (prune, clear, vacuum)
+ticker-news-signals cache stats [PATH]                       # disk-cache size / bounds (prune, clear, vacuum)
 ticker-news-signals version
 ```
 
