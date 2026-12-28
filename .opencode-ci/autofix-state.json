@@ -80,6 +80,15 @@
         }
       ]
     },
+    "issue-47": {
+      "attempts": [
+        {
+          "issue": 47,
+          "at": "2026-12-28T00:26:02.256665653Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "pr-34": {
       "attempts": [
         {
@@ -474,6 +483,12 @@
       "at": "2026-12-27T01:20:23.399090576Z",
       "sha": "d908c5aa5f2717c9c0ecf385ebcb7c14f97c8b51",
       "ci": "green"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "issue-47",
+      "issue": 47,
+      "at": "2026-12-28T00:26:02.256665653Z"
     }
   ]
 }
