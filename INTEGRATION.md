@@ -52,6 +52,10 @@ hour), `sentiment_std` (dispersion across the hour's headlines),
 `scorer_std` (extra columns: how far the ensemble's constituent scorers
 disagreed on the hour's headlines; `0.0` for single-backend runs),
 `sources` (source names), `top_headlines` (most polarising headlines).
+History `--extended` records also add `published_at` (ISO 8601 UTC): the latest
+article publication time in the bucket. The record is only fully known at that
+instant, so as-of/walk-forward joins can exclude it before then without
+changing the five-field canonical contract.
 
 `--quality-out PATH` writes the complete `SignalResult` / `HistoryResult`
 document (including `data_quality`, provenance and history coverage) as a JSON

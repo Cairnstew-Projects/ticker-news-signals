@@ -33,6 +33,10 @@ class SignalVector:
     scorer_std: float = 0.0
     sources: tuple[str, ...] = ()
     top_headlines: tuple[str, ...] = ()
+    #: History-only: latest article publish time in the bucket (ISO UTC). The
+    #: bucket is only fully known at this instant, so as-of joins can exclude
+    #: it before then. ``None`` on live vectors.
+    published_at: str | None = None
 
     # -- channel + social-only detail (extended; never in to_dict) --
     #: The signal channel this vector belongs to. ``"news"`` is the existing
@@ -63,6 +67,9 @@ class SignalVector:
             scorer_std=_as_float(data.get("scorer_std")),
             sources=_as_str_tuple(data.get("sources")),
             top_headlines=_as_str_tuple(data.get("top_headlines")),
+            published_at=(
+                str(data["published_at"]) if data.get("published_at") not in (None, "") else None
+            ),
             channel=str(data.get("channel") or "news"),
             unique_authors=_as_int(data.get("unique_authors")),
             engagement=_as_int(data.get("engagement")),
@@ -93,6 +100,8 @@ class SignalVector:
                 "top_headlines": list(self.top_headlines),
             }
         )
+        if self.published_at is not None:
+            record["published_at"] = self.published_at
         if self.channel == "social":
             record.update(
                 {

@@ -689,6 +689,7 @@ class TestHistoryOutput:
             scorer_std=0.05,
             sources=("a", "b", "c"),
             top_headlines=("ETH rallies",),
+            published_at="2026-01-01T12:00:00Z",
         )
         result = HistoryResult(
             ticker=result.ticker,
@@ -726,6 +727,7 @@ class TestHistoryOutput:
         assert records[0]["source_count"] == 3
         assert records[0]["sentiment_std"] == 0.1
         assert records[0]["scorer_std"] == 0.05
+        assert records[0]["published_at"] == "2026-01-01T12:00:00Z"
 
     def test_extended_stdout_is_parsed(self) -> None:
         args = _build_parser().parse_args(

@@ -218,7 +218,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--extended",
         action="store_true",
         help=(
-            "emit extended JSONL records (adds source_count, sentiment_std, sources, top_headlines)"
+            "emit extended JSONL records (adds source_count, sentiment_std, sources, "
+            "top_headlines, and history published_at)"
         ),
     )
     p.add_argument(

@@ -219,6 +219,7 @@ class HistoryRunner:
     def _aggregate(self, asset: ResolvedTicker, articles, request, started) -> list[SignalVector]:
         """Bucket headlines into (hour|day) vectors, scored like the live path."""
         buckets: dict[datetime, list[NewsArticle]] = defaultdict(list)
+        published_by_bucket: dict[datetime, datetime] = {}
         for article in articles:
             published = article.published_dt or started
             if published > started:
@@ -227,7 +228,11 @@ class HistoryRunner:
                 continue
             if request.end is not None and published > request.end:
                 continue
-            buckets[_bucket_start(published, request.granularity)].append(article)
+            bucket = _bucket_start(published, request.granularity)
+            buckets[bucket].append(article)
+            latest = published_by_bucket.get(bucket)
+            if latest is None or published > latest:
+                published_by_bucket[bucket] = published
 
         vectors: list[SignalVector] = []
         for bucket_start in _bucket_times(
@@ -255,6 +260,7 @@ class HistoryRunner:
                     sentiment_std=round(sentiment_dispersion(scores), 4),
                     sources=tuple(sources),
                     top_headlines=tuple(unescape_text(a.title) for a, _s in ranked[:3]),
+                    published_at=isoformat_utc(published_by_bucket[bucket_start]),
                 )
             )
         return vectors
