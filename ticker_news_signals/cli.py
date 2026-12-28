@@ -438,6 +438,7 @@ def cmd_history(args: argparse.Namespace) -> None:
     if args.append and args.json:
         raise ValueError("--append is not supported with --json; --json writes a single envelope")
 
+    from ticker_news_signals.capabilities import Capability
     from ticker_news_signals.history import HISTORY_PROVIDERS, fetch_history
     from ticker_news_signals.providers import registry
     from ticker_news_signals.render import (
@@ -449,7 +450,11 @@ def cmd_history(args: argparse.Namespace) -> None:
     config = _config_from_args(args)
     if args.sources:
         wanted = _csv_items(args.sources)
-        known = {cls.name: cls for cls in (*registry(), *HISTORY_PROVIDERS)}
+        known = {
+            cls.name: cls
+            for cls in (*registry(), *HISTORY_PROVIDERS)
+            if Capability.HISTORY in cls.supports
+        }
         try:
             providers = tuple(known[name] for name in wanted)
         except KeyError as exc:
