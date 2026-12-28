@@ -439,7 +439,7 @@ def cmd_history(args: argparse.Namespace) -> None:
         raise ValueError("--append is not supported with --json; --json writes a single envelope")
 
     from ticker_news_signals.history import HISTORY_PROVIDERS, fetch_history
-    from ticker_news_signals.providers import get as get_provider
+    from ticker_news_signals.providers import registry
     from ticker_news_signals.render import (
         quality_block,
         render_history_markdown,
@@ -449,10 +449,14 @@ def cmd_history(args: argparse.Namespace) -> None:
     config = _config_from_args(args)
     if args.sources:
         wanted = _csv_items(args.sources)
+        known = {cls.name: cls for cls in (*registry(), *HISTORY_PROVIDERS)}
         try:
-            providers = tuple(get_provider(name) for name in wanted)
+            providers = tuple(known[name] for name in wanted)
         except KeyError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            print(
+                f"error: unknown history source {exc.args[0]!r}; known: {sorted(known)}",
+                file=sys.stderr,
+            )
             raise SystemExit(1) from exc
     else:
         providers = HISTORY_PROVIDERS

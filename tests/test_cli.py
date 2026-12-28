@@ -838,6 +838,37 @@ class TestHistoryOutput:
         assert "| bucket (UTC) | sentiment | spread | n | src |" in out
         assert "| 2026-01-01T00:00:00Z | +0.250 |" in out
 
+    def test_sources_flag_accepts_history_provider(self, monkeypatch, capsys) -> None:
+        from ticker_news_signals.providers.wayback import WaybackProvider
+
+        result = self._result()
+        seen = {}
+
+        def _fetch(*args, **kwargs):
+            seen["providers"] = kwargs["providers"]
+            return result
+
+        monkeypatch.setattr("ticker_news_signals.history.fetch_history", _fetch)
+
+        exit_code = cli.main(
+            [
+                "--no-log-file",
+                "history",
+                "--ticker",
+                "ETH",
+                "--from",
+                "2026-01-01",
+                "--to",
+                "2026-01-02",
+                "--sources",
+                "wayback",
+            ]
+        )
+
+        assert exit_code == 0
+        assert seen["providers"] == (WaybackProvider,)
+        capsys.readouterr()
+
     def test_append_with_json_is_rejected(self, tmp_path, capsys) -> None:
         path = tmp_path / "history.json"
 
