@@ -240,7 +240,8 @@ lists the captures, the nearest one per bucket is replayed with `id_`, and the
 archived feed bytes go through the same RSS parser and scoring as a live pull.
 No API key; the entanglement with the live pipeline is deliberate — same
 providers, same reconciliation, same sentiment backends. `--output` writes the
-reconstructed vectors as NDJSON (`--extended` adds the derived fields), or the
+reconstructed vectors as NDJSON (`--extended` adds the derived fields and
+`published_at`, the latest article publication time in the bucket), or the
 full envelope with `--json`; `--markdown` renders the same bucket table and
 source coverage as a Markdown block for an issue or PR. `--quality-out` writes
 the full `HistoryResult`/coverage JSON sidecar (rewritten per run, even with
@@ -399,7 +400,10 @@ The **canonical JSONL record** is the stable contract documented in
 `--extended` / `to_record()` add the derived fields: `source_count` (how many
 sources covered the hour), `sentiment_std` (dispersion across the hour's
 headlines — low = agreement, high = contested), `sources`, and
-`top_headlines` (the most polarising headlines that drove the mean).
+`top_headlines` (the most polarising headlines that drove the mean). History
+`--extended` records also carry `published_at` (ISO UTC), the latest article
+publication time in the bucket, so as-of joins can wait until the bucket is
+fully known instead of assuming everything in it existed at `timestamp`.
 
 `--json` and `fetch_result().to_dict()` return the full self-describing
 envelope: resolved identity, the extended signals, and the `data_quality`

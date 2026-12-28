@@ -217,3 +217,39 @@ class TestHistoryRunner:
             "article_count",
             "novelty_flag",
         }
+
+    @pytest.mark.respx()
+    def test_extended_records_expose_latest_published_at(self, respx_mock) -> None:
+        from ticker_news_signals.models import SignalVector
+
+        rss = _RSS.replace(
+            "<item><title>Bitcoin",
+            "<item><title>Ethereum staking update</title>"
+            "<link>https://coinpulse.example/eth-staking</link>"
+            "<description>ETH staking news</description>"
+            "<pubDate>Fri, 02 Jan 2026 13:00:00 GMT</pubDate></item>"
+            "<item><title>Bitcoin",
+        )
+        respx_mock.get(CDX_URL).mock(return_value=httpx.Response(200, json=_CDX_RESPONSE))
+        for ts in ("20260101004050", "20260102004050", "20260103004050"):
+            url = f"https://web.archive.org/web/{ts}id_/https://coinpulse.example/rss"
+            respx_mock.get(url).mock(return_value=httpx.Response(200, content=rss.encode("utf-8")))
+
+        config = Config(
+            cache_enabled=False,
+            cache_ttl=300,
+            rate_limit_rpm=1000,
+            rss_feeds=(FeedSpec("coinpulse", "https://coinpulse.example/rss"),),
+        )
+        result = fetch_history(
+            "ETH",
+            granularity="day",
+            start="2026-01-01",
+            end="2026-01-03",
+            config=config,
+        )
+        vector = next(v for v in result.vectors if v.timestamp == "2026-01-02T00:00:00Z")
+        record = vector.to_record()
+        assert record["published_at"] == "2026-01-02T14:20:00Z"
+        assert "published_at" not in vector.to_dict()
+        assert SignalVector.from_dict(record) == vector
