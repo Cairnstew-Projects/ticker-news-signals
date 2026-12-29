@@ -40,11 +40,14 @@ class TestParser:
                 "gnews,rss",
                 "--sentiment",
                 "lexicon",
+                "--max-results",
+                "25",
                 "--extended",
             ]
         )
         assert args.sources == "gnews,rss"
         assert args.sentiment == "lexicon"
+        assert args.max_results == 25
         assert args.extended is True
 
     def test_output_modes_are_mutually_acceptable(self) -> None:
@@ -330,6 +333,50 @@ class TestPullWithoutNetwork:
         assert exit_code == 0
         assert calls[0]["lookback_hours"] == 2
         capsys.readouterr()
+
+    def test_max_results_flag_overrides_env(self, monkeypatch, capsys) -> None:
+        """--max-results overrides TNS_MAX_RESULTS for the pull."""
+        from ticker_news_signals.models import DataQuality, SignalResult
+
+        empty = SignalResult(
+            ticker="ETH_USD",
+            vectors=[],
+            data_quality=DataQuality(),
+            generated_at=datetime.now(UTC),
+            query="ETH/USD",
+            resolved_symbol="ETH",
+        )
+        calls = []
+
+        def _fetch(*args, **kwargs):
+            calls.append(kwargs)
+            return empty
+
+        monkeypatch.setenv("TNS_MAX_RESULTS", "50")
+        monkeypatch.setattr("ticker_news_signals.pipeline.fetch_result", _fetch)
+
+        exit_code = cli.main(
+            ["--no-log-file", "pull", "--ticker", "ETH/USD", "--max-results", "25"]
+        )
+
+        assert exit_code == 0
+        assert calls[0]["config"].max_results == 25
+        capsys.readouterr()
+
+    def test_negative_max_results_is_rejected(self, monkeypatch, capsys) -> None:
+        called = []
+        monkeypatch.setattr(
+            "ticker_news_signals.pipeline.fetch_result",
+            lambda *a, **k: called.append(True),
+        )
+
+        exit_code = cli.main(
+            ["--no-log-file", "pull", "--ticker", "ETH/USD", "--max-results", "-1"]
+        )
+
+        assert exit_code == 1
+        assert "max_results" in capsys.readouterr().err
+        assert called == []
 
     def test_append_with_json_is_rejected(self, monkeypatch, tmp_path, capsys) -> None:
         """--append cannot grow the single --json envelope, so it fails before writing."""
