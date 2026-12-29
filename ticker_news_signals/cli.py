@@ -82,6 +82,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="hours to look back (default: TNS_LOOKBACK_HOURS or 1)",
     )
     p.add_argument(
+        "--max-results",
+        type=int,
+        default=None,
+        help="per-source result ceiling (default: TNS_MAX_RESULTS or 100)",
+    )
+    p.add_argument(
         "--append",
         action="store_true",
         help=(
@@ -283,6 +289,8 @@ def _config_from_args(args: argparse.Namespace):
         overrides["cache_enabled"] = False
     if getattr(args, "sources", None):
         overrides["sources"] = _csv_items(args.sources)
+    if getattr(args, "max_results", None) is not None:
+        overrides["max_results"] = args.max_results
     if getattr(args, "social", False):
         overrides["social_enabled"] = True
     if getattr(args, "social_sources", None):

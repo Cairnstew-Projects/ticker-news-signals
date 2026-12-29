@@ -194,6 +194,7 @@ ticker-news-signals pull --ticker ETH --extended           # richer JSONL record
 ticker-news-signals pull --ticker ETH --social --json      # + social_signals/social_posts
 ticker-news-signals pull --ticker ETH --social --social-sources bluesky
 ticker-news-signals pull --ticker ETH --sources gnews,rss --sentiment lexicon
+ticker-news-signals pull --ticker ETH --max-results 25       # per-source result ceiling
 ticker-news-signals pull --ticker ETH --sources gtrends        # opt-in; needs TNS_GTRENDS=1
 ticker-news-signals pull --ticker ETH --show-errors        # quality block on stderr
 ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07  # archived/EOD vectors
