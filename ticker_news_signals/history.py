@@ -280,9 +280,10 @@ class HistoryRunner:
 
         series: list[HistorySeries] = []
         for source_key, source_articles in sorted(by_source.items()):
+            unique_articles = dedupe(source_articles).articles
             ordered = tuple(
                 sorted(
-                    source_articles,
+                    unique_articles,
                     key=lambda a: a.published_dt or datetime.min.replace(tzinfo=UTC),
                 )
             )

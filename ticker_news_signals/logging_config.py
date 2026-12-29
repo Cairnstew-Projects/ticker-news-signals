@@ -230,7 +230,7 @@ def _create_restricted_file(path: Path) -> None:
     fd = os.open(path, flags, stat.S_IRUSR | stat.S_IWUSR)
     try:
         # Best-effort tightening for an existing file with broader permissions.
-        with contextlib.suppress(OSError):
+        with contextlib.suppress(AttributeError, OSError):
             os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
     finally:
         os.close(fd)

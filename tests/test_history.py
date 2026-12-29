@@ -228,6 +228,9 @@ class TestHistoryRunner:
         assert result.vectors  # at least one bucket had the ETH headline
         assert all(v.article_count >= 1 for v in result.vectors)
         assert any(s.source == "wayback:coinpulse" for s in result.series)
+        assert all(
+            len({a.dedupe_key for a in s.articles}) == len(s.articles) for s in result.series
+        )
         covered = [s for s in result.series if s.coverage]
         assert covered
         assert result.data_quality.sources_used  # provenance lists wayback feeds
