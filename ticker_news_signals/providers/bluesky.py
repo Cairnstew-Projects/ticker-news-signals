@@ -17,7 +17,7 @@ from typing import Any, ClassVar
 from ..capabilities import Capability
 from ..models import SocialPost
 from ..resolve import ResolvedTicker
-from ..utils import safe_count
+from ..utils import require_non_negative, safe_count
 from .base import NewsProvider
 
 #: Public AppView search endpoint (no auth required).
@@ -59,8 +59,7 @@ class BlueskyProvider(NewsProvider):
         return min(config.rate_limit_rpm, 30)
 
     def fetch_social(self, asset: ResolvedTicker, *, max_results: int) -> tuple[SocialPost, ...]:
-        if max_results < 0:
-            raise ValueError(f"max_results must be >= 0, got {max_results}")
+        max_results = require_non_negative(max_results, name="max_results")
         query = asset.search_query
         limit = max(1, min(max_results, MAX_LIMIT))
         cache_key = f"bluesky:social:{query}:{limit}"

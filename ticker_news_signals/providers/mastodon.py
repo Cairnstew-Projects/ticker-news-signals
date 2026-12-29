@@ -20,7 +20,7 @@ from typing import Any, ClassVar
 from ..capabilities import Capability
 from ..models import SocialPost
 from ..resolve import ResolvedTicker
-from ..utils import safe_count, strip_html
+from ..utils import require_non_negative, safe_count, strip_html
 from .base import NewsProvider
 
 #: Per-request status ceiling accepted by the public timeline endpoint.
@@ -77,6 +77,7 @@ class MastodonProvider(NewsProvider):
         return min(config.rate_limit_rpm, 30)
 
     def fetch_social(self, asset: ResolvedTicker, *, max_results: int) -> tuple[SocialPost, ...]:
+        max_results = require_non_negative(max_results, name="max_results")
         limit = max(1, min(max_results, MAX_LIMIT))
         posts: list[SocialPost] = []
         for index, instance in enumerate(self.ctx.config.mastodon_instances):

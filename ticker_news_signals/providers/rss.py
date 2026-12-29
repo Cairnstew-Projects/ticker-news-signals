@@ -23,6 +23,7 @@ from ..config import FeedSpec
 from ..http import HttpClient
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
+from ..utils import require_non_negative
 from .base import NewsProvider, ProviderContext
 from .feed import articles_from_entries, read_feed
 
@@ -74,6 +75,7 @@ class RssProvider(NewsProvider):
     def _collect(
         self, *, asset: ResolvedTicker | None, max_results: int
     ) -> tuple[NewsArticle, ...]:
+        max_results = require_non_negative(max_results, name="max_results")
         capability = Capability.TRENDING if asset is None else Capability.NEWS
         articles: list[NewsArticle] = []
         for feed in self.ctx.config.rss_feeds:

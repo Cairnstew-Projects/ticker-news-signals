@@ -204,19 +204,36 @@ def _xdg_state_dir() -> Path:
 
 
 def _ensure_log_dir(path: Path) -> None:
-    """Create the parent directory with restricted permissions."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    """Create the parent directory with restricted permissions when missing.
+
+    Never chmod an existing directory: ``--log-file`` may point into ``/tmp``
+    or a shared directory, and tightening an unrelated directory's mode would
+    break everything else that relies on it.
+    """
+    parent = path.parent
+    try:
+        parent.mkdir(mode=stat.S_IRWXU, parents=True, exist_ok=False)
+    except FileExistsError:
+        if not parent.is_dir():
+            raise
+        return
     # Best-effort on platforms that don't support chmod.
     with contextlib.suppress(OSError):
-        path.parent.chmod(stat.S_IRWXU)
+        parent.chmod(stat.S_IRWXU)
 
 
 def _create_restricted_file(path: Path) -> None:
-    """Create the log file with 0600 permissions if it doesn't exist."""
-    if not path.exists():
-        path.touch()
-    with contextlib.suppress(OSError):
-        path.chmod(stat.S_IRUSR | stat.S_IWUSR)
+    """Create the log file with 0600 permissions without following symlinks."""
+    flags = os.O_CREAT | os.O_WRONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(path, flags, stat.S_IRUSR | stat.S_IWUSR)
+    try:
+        # Best-effort tightening for an existing file with broader permissions.
+        with contextlib.suppress(AttributeError, OSError):
+            os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
+    finally:
+        os.close(fd)
 
 
 # ---------------------------------------------------------------------------

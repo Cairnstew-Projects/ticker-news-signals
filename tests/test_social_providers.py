@@ -232,3 +232,19 @@ class TestMastodonProvider:
         assert len(posts) == 1
         assert (posts[0].likes, posts[0].replies) == (0, 0)
         http.close()
+
+
+@pytest.mark.respx()
+def test_social_providers_reject_negative_max_results_before_network(respx_mock) -> None:
+    config = _fast_config(mastodon_instances=("mastodon.test",))
+    http = HttpClient(config=config)
+    try:
+        for provider in (
+            BlueskyProvider(_ctx(config, http)),
+            MastodonProvider(_ctx(config, http)),
+        ):
+            with pytest.raises(ValueError, match="max_results"):
+                provider.fetch_social(resolve_ticker("BTC"), max_results=-1)
+        assert not respx_mock.calls
+    finally:
+        http.close()

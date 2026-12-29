@@ -637,15 +637,14 @@ def main(argv: list[str] | None = None) -> int:
     else:
         log_file = str(_xdg_state_dir() / "ticker-news-signals.log")
 
-    setup_logging(
-        level=log_level,
-        log_file=log_file,
-        file_level=file_level,
-        console=True,
-    )
-
     # -- Run the command ---------------------------------------------------
     try:
+        setup_logging(
+            level=log_level,
+            log_file=log_file,
+            file_level=file_level,
+            console=True,
+        )
         args.func(args)
     except Exception as exc:  # surface friendly errors
         print(f"error: {exc}", file=sys.stderr)

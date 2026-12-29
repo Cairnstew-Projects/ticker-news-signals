@@ -27,6 +27,7 @@ from ..capabilities import Capability
 from ..config import Config
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
+from ..utils import require_non_negative
 from .base import NewsProvider
 from .feed import articles_from_entries, read_feed
 
@@ -65,6 +66,7 @@ class BingNewsProvider(NewsProvider):
     def _search(
         self, query: str, *, asset: ResolvedTicker | None, max_results: int
     ) -> tuple[NewsArticle, ...]:
+        max_results = require_non_negative(max_results, name="max_results")
         cache_key = f"bing:{query}"
         parsed, was_cached = read_feed(
             self.ctx,

@@ -532,6 +532,47 @@ class TestRegistry:
         assert ok is False and reason is not None
 
 
+class TestProviderMaxResultsValidation:
+    @pytest.mark.respx()
+    def test_negative_max_results_is_rejected_before_network(self, respx_mock) -> None:
+        class NoCallClient(NewsClient):
+            def __init__(self) -> None:
+                pass
+
+            def search(self, query, max_results=100):
+                raise AssertionError("client must not be called for a negative cap")
+
+            def search_by_topic(self, topic, max_results=100):
+                raise AssertionError("client must not be called for a negative cap")
+
+        config = _fast_config(
+            cryptopanic_token="test-token",
+            gtrends_enabled=True,
+            rss_feeds=(FeedSpec("coinpulse", "https://coinpulse.example/rss"),),
+        )
+        http = HttpClient(config=config)
+        try:
+            providers = (
+                RssProvider(_ctx(config, http)),
+                BingNewsProvider(_ctx(config, http)),
+                CryptoPanicProvider(_ctx(config, http)),
+                GtrendsProvider(_ctx(config, http)),
+                GNewsProvider(_ctx(config, http), client=NoCallClient()),
+            )
+            for provider in providers:
+                with pytest.raises(ValueError, match="max_results"):
+                    provider.fetch_news(ASSET, max_results=-1)
+            with pytest.raises(ValueError, match="max_results"):
+                providers[0].fetch_trending(max_results=-1)
+            with pytest.raises(ValueError, match="max_results"):
+                providers[1].fetch_trending(max_results=-1)
+            with pytest.raises(ValueError, match="max_results"):
+                providers[4].fetch_trending(max_results=-1)
+            assert not respx_mock.calls
+        finally:
+            http.close()
+
+
 class TestDefaultFeeds:
     def test_default_feed_set_is_broad_and_unique(self) -> None:
         from ticker_news_signals.config import DEFAULT_RSS_FEEDS

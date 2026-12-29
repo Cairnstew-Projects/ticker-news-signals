@@ -217,6 +217,7 @@ class SQLiteCache:
         self._path = Path(path) if path is not None else Path("ticker_news_signals_cache.sqlite3")
         self._limits = limits if limits is not None else CacheLimits()
         self._lock = threading.Lock()
+        self._path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self._path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=DELETE")

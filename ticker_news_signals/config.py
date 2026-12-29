@@ -68,6 +68,7 @@ Environment variables (all optional)
 
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
@@ -175,9 +176,12 @@ def _env_float(name: str, default: float) -> float:
     if raw is None:
         return default
     try:
-        return float(raw)
+        value = float(raw)
     except ValueError as exc:
         raise ValueError(f"{name} must be a number, got {raw!r}") from exc
+    if not math.isfinite(value):
+        raise ValueError(f"{name} must be a finite number, got {raw!r}")
+    return value
 
 
 def _env_tuple(name: str) -> tuple[str, ...] | None:
@@ -318,6 +322,9 @@ class Config:
             "cache_max_entries": self.cache_max_entries,
             "cache_max_bytes": self.cache_max_bytes,
         }
+        for name, value in (*non_negative.items(), *positive.items()):
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValueError(f"{name} must be finite, got {value!r}")
         for name, value in non_negative.items():
             if value < 0:
                 raise ValueError(f"{name} must be >= 0, got {value!r}")
