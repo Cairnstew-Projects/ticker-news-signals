@@ -40,6 +40,7 @@ from ..capabilities import Capability
 from ..config import Config
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
+from ..utils import require_non_negative
 from .base import NewsProvider
 from .feed import entry_published, read_feed
 
@@ -79,8 +80,7 @@ class GtrendsProvider(NewsProvider):
     # -- capability hook -----------------------------------------------------
 
     def fetch_news(self, asset: ResolvedTicker, *, max_results: int) -> tuple[NewsArticle, ...]:
-        if max_results < 0:
-            raise ValueError(f"max_results must be >= 0, got {max_results}")
+        max_results = require_non_negative(max_results, name="max_results")
         geo = (self.ctx.config.country or "US").upper()
         source = f"{self.name}:{geo}"
         cache_key = f"gtrends:{geo}"

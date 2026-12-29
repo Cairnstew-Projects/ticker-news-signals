@@ -15,6 +15,7 @@ from typing import Any, ClassVar
 from ..capabilities import Capability
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
+from ..utils import require_non_negative
 from .base import NewsProvider
 
 API_BASE = "https://cryptopanic.com/api/v1/posts/"
@@ -38,6 +39,7 @@ class CryptoPanicProvider(NewsProvider):
         return min(config.rate_limit_rpm, 30)
 
     def fetch_news(self, asset: ResolvedTicker, *, max_results: int) -> tuple[NewsArticle, ...]:
+        max_results = require_non_negative(max_results, name="max_results")
         self.ctx.throttle()
         payload = self.ctx.http.get_json(
             API_BASE,

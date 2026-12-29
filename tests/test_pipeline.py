@@ -326,6 +326,20 @@ class TestClientRetry:
         ):
             NewsClient(retry_attempts=0)
 
+    def test_client_rejects_non_finite_backoff(self) -> None:
+        import pytest
+
+        with (
+            patch("ticker_news_signals.client.GNews", return_value=MagicMock()),
+            pytest.raises(ValueError, match="retry_backoff"),
+        ):
+            NewsClient(retry_backoff=float("nan"))
+        with (
+            patch("ticker_news_signals.client.GNews", return_value=MagicMock()),
+            pytest.raises(ValueError, match="retry_backoff_base"),
+        ):
+            NewsClient(retry_backoff_base=float("inf"))
+
     def test_client_zero_max_results_skips_backend(self) -> None:
         mock_news = MagicMock()
         with patch("ticker_news_signals.client.GNews", return_value=mock_news):

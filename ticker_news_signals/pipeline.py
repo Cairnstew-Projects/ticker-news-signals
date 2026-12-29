@@ -55,6 +55,7 @@ from .utils import (
     normalize_ticker,
     now_utc,
     period_for_hours,
+    require_non_negative,
     unescape_text,
 )
 
@@ -288,20 +289,17 @@ def fetch_result(
         Social posts are collected into :attr:`SignalResult.social_posts`; the
         weighted social vectors are produced by the social aggregation slice.
     """
-    if lookback_hours < 0:
-        raise ValueError(f"lookback_hours must be >= 0, got {lookback_hours}")
-    if max_results is not None and max_results < 0:
-        raise ValueError(f"max_results must be >= 0, got {max_results}")
+    lookback_hours = require_non_negative(lookback_hours, name="lookback_hours")
+    if max_results is not None:
+        max_results = require_non_negative(max_results, name="max_results")
     base_config = config or Config.from_env()
     config = base_config.with_overrides(
         lookback_hours=lookback_hours,
         max_results=max_results,
         period=_feed_period(base_config, lookback_hours),
     )
-    if config.max_results < 0:
-        raise ValueError(f"max_results must be >= 0, got {config.max_results}")
-    if config.social_max_results < 0:
-        raise ValueError(f"social_max_results must be >= 0, got {config.social_max_results}")
+    require_non_negative(config.max_results, name="max_results")
+    require_non_negative(config.social_max_results, name="social_max_results")
     asset = resolve_ticker(ticker)
     current = ensure_utc(now_utc() if now is None else now)
     cutoff = current - timedelta(hours=lookback_hours)
@@ -460,8 +458,7 @@ def articles_in_window(
     dropped. Future-dated entries are clamped to *end*. The result is sorted
     newest first.
     """
-    if hours < 0:
-        raise ValueError(f"hours must be >= 0, got {hours}")
+    hours = require_non_negative(hours, name="hours")
     current = ensure_utc(end) if end is not None else now_utc()
     cutoff = current - timedelta(hours=hours)
 

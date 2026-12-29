@@ -33,6 +33,7 @@ Docs:
 
 from __future__ import annotations
 
+import bisect
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
@@ -142,11 +143,14 @@ class WaybackProvider(NewsProvider):
 
         buckets = self._bucket_times(start, end, interval)
         # Closest snapshot per bucket: prefer the one >= bucket start (the feed
-        # as-it-was near that hour/day), else the latest before it.
+        # as-it-was near that hour/day), else the latest before it. A sparse
+        # archive can map several buckets to the same capture; process it once.
         chosen: list[datetime] = []
+        seen: set[datetime] = set()
         for bucket in buckets:
             nearest = self._nearest_snapshot(snapshots, bucket)
-            if nearest is not None:
+            if nearest is not None and nearest not in seen:
+                seen.add(nearest)
                 chosen.append(nearest)
         if not chosen:
             return []
@@ -211,11 +215,12 @@ class WaybackProvider(NewsProvider):
 
     def _nearest_snapshot(self, snapshots: list[datetime], bucket: datetime) -> datetime | None:
         """Nearest snapshot to *bucket*: earliest at/after bucket, else latest before."""
-        upcoming = [ts for ts in snapshots if ts >= bucket]
-        if upcoming:
-            return min(upcoming)
-        prior = [ts for ts in snapshots if ts < bucket]
-        return max(prior) if prior else None
+        if not snapshots:
+            return None
+        index = bisect.bisect_left(snapshots, bucket)
+        if index < len(snapshots):
+            return snapshots[index]
+        return snapshots[-1]
 
     def _read_snapshot(
         self, feed: FeedSpec, snapshot: datetime, *, asset: ResolvedTicker

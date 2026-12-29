@@ -42,7 +42,7 @@ from .providers import NewsProvider
 from .providers.setup import close_providers, setup_providers
 from .providers.wayback import WaybackProvider
 from .quality import build_quality
-from .reconcile import dedupe, sentiment_dispersion
+from .reconcile import DedupeResult, dedupe, sentiment_dispersion
 from .resolve import ResolvedTicker, resolve_ticker
 from .sentiment import score_batch
 from .utils import (
@@ -172,8 +172,8 @@ class HistoryRunner:
                 cache.close()
 
         dedup = dedupe(raw_articles)
-        vectors = self._aggregate(asset, dedup.articles, request, started)
-        series = self._build_series(asset, contexts, dedup.articles, request)
+        vectors = self._aggregate(asset, dedup, request, started)
+        series = self._build_series(asset, contexts, raw_articles, request)
 
         quality = build_quality(
             contexts=contexts,
@@ -216,11 +216,13 @@ class HistoryRunner:
 
     # -- internals -----------------------------------------------------------
 
-    def _aggregate(self, asset: ResolvedTicker, articles, request, started) -> list[SignalVector]:
+    def _aggregate(
+        self, asset: ResolvedTicker, dedup: DedupeResult, request, started
+    ) -> list[SignalVector]:
         """Bucket headlines into (hour|day) vectors, scored like the live path."""
         buckets: dict[datetime, list[NewsArticle]] = defaultdict(list)
         published_by_bucket: dict[datetime, datetime] = {}
-        for article in articles:
+        for article in dedup.articles:
             published = article.published_dt or started
             if published > started:
                 published = started
@@ -245,7 +247,7 @@ class HistoryRunner:
                 (unescape_text(a.title) for a in items), backend=self._config.sentiment_backend
             )
             count = len(items)
-            sources = sorted({a.source for a in items})
+            sources = sorted({source for a in items for source in dedup.sources_for(a)})
             ranked = sorted(
                 zip(items, scores, strict=True), key=lambda pair: abs(pair[1]), reverse=True
             )

@@ -16,6 +16,7 @@ that is easy to test offline.
 
 from __future__ import annotations
 
+import math
 import time
 from inspect import signature
 from typing import Any
@@ -26,6 +27,7 @@ from gnews.exceptions import InvalidConfigError
 from .errors import NewsFetchError
 from .logging_config import log_event
 from .models import NewsArticle
+from .utils import require_non_negative
 
 # Constructor parameters that may or may not exist depending on the installed
 # gnews minor version; they are filtered against the real signature.
@@ -74,24 +76,32 @@ class NewsClient:
         self._language = language
         self._country = country
         self._period = period
-        self.max_results = int(max_results)
+        self.max_results = require_non_negative(int(max_results), name="max_results")
         self.retry_attempts = int(retry_attempts)
         self.retry_backoff = float(retry_backoff)
-        if self.max_results < 0:
-            raise ValueError(f"max_results must be >= 0, got {self.max_results!r}")
         if self.retry_attempts < 1:
             raise ValueError(f"retry_attempts must be >= 1, got {self.retry_attempts!r}")
         if self.retry_backoff < 0:
             raise ValueError(f"retry_backoff must be >= 0, got {self.retry_backoff!r}")
+        if not math.isfinite(self.retry_backoff):
+            raise ValueError(f"retry_backoff must be finite, got {retry_backoff!r}")
 
+        backoff_base = float(retry_backoff_base)
+        backoff_max = float(retry_backoff_max)
+        for name, value in (
+            ("retry_backoff_base", backoff_base),
+            ("retry_backoff_max", backoff_max),
+        ):
+            if not math.isfinite(value):
+                raise ValueError(f"{name} must be finite, got {value!r}")
         candidates: dict[str, Any] = {
             "language": language,
             "country": country,
             "period": period,
             "max_results": self.max_results,
             "max_retries": int(max_retries),
-            "retry_backoff_base": float(retry_backoff_base),
-            "retry_backoff_max": float(retry_backoff_max),
+            "retry_backoff_base": backoff_base,
+            "retry_backoff_max": backoff_max,
         }
         accepted = _accepted_kwargs(GNews.__init__, candidates)
         self._backend = GNews(**accepted, **backend_kwargs)
@@ -135,9 +145,7 @@ class NewsClient:
         **meta: Any,
     ) -> list[NewsArticle]:
         """Run a backend call with retry, then normalise the raw entries."""
-        max_results = int(max_results)
-        if max_results < 0:
-            raise ValueError(f"max_results must be >= 0, got {max_results!r}")
+        max_results = require_non_negative(int(max_results), name="max_results")
         if max_results == 0:
             return []
         self._backend.max_results = max_results

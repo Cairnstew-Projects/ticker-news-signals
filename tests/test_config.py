@@ -146,6 +146,24 @@ class TestEnv:
         with pytest.raises(ValueError, match="TNS_GTRENDS"):
             Config.from_env()
 
+    def test_rejects_non_finite_numbers(self, monkeypatch) -> None:
+        import pytest
+
+        with pytest.raises(ValueError, match="timeout"):
+            Config(timeout=float("nan"))
+        with pytest.raises(ValueError, match="cache_ttl"):
+            Config(cache_ttl=float("inf"))
+        with pytest.raises(ValueError, match="retry_base_delay"):
+            Config(retry_base_delay=float("nan"))
+
+        monkeypatch.setenv("TNS_TIMEOUT", "nan")
+        with pytest.raises(ValueError, match="TNS_TIMEOUT"):
+            Config.from_env()
+        monkeypatch.delenv("TNS_TIMEOUT")
+        monkeypatch.setenv("TNS_CACHE_TTL", "inf")
+        with pytest.raises(ValueError, match="TNS_CACHE_TTL"):
+            Config.from_env()
+
 
 class TestFeeds:
     def test_parse_name_url_pairs(self) -> None:

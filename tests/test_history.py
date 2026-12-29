@@ -109,6 +109,28 @@ class TestWaybackProvider:
         http.close()
 
     @pytest.mark.respx()
+    def test_sparse_archive_snapshot_is_processed_once(self, respx_mock) -> None:
+        """Several buckets selecting one capture must not duplicate its articles."""
+        cdx = [["timestamp", "statuscode"], ["20260102004050", "200"]]
+        respx_mock.get(CDX_URL).mock(return_value=httpx.Response(200, json=cdx))
+        snapshot = respx_mock.get(
+            "https://web.archive.org/web/20260102004050id_/https://coinpulse.example/rss"
+        ).mock(return_value=httpx.Response(200, content=_RSS.encode("utf-8")))
+
+        config = _fast_config(rss_feeds=(FeedSpec("coinpulse", "https://coinpulse.example/rss"),))
+        http = HttpClient(config=config)
+        provider = WaybackProvider(_ctx(config, http))
+        articles = provider.fetch_history(
+            ASSET,
+            start="2026-01-01T00:00:00Z",
+            end="2026-01-03T00:00:00Z",
+            granularity="day",
+        )
+        assert len([a for a in articles if a.title.startswith("Ethereum")]) == 1
+        assert snapshot.call_count == 1
+        http.close()
+
+    @pytest.mark.respx()
     def test_partial_failure_is_recorded_not_fatal(self, respx_mock) -> None:
         respx_mock.get(CDX_URL).mock(return_value=httpx.Response(500))
         config = _fast_config(
@@ -216,6 +238,43 @@ class TestHistoryRunner:
             "sentiment_score",
             "article_count",
             "novelty_flag",
+        }
+
+    @pytest.mark.respx()
+    def test_cross_feed_duplicate_keeps_both_sources_in_vectors_and_series(
+        self, respx_mock
+    ) -> None:
+        feeds = (
+            FeedSpec("alpha", "https://alpha.example/rss"),
+            FeedSpec("beta", "https://beta.example/rss"),
+        )
+        respx_mock.get(CDX_URL).mock(return_value=httpx.Response(200, json=_CDX_RESPONSE))
+        for feed in feeds:
+            for ts in ("20260101004050", "20260102004050", "20260103004050"):
+                url = f"https://web.archive.org/web/{ts}id_/{feed.url}"
+                respx_mock.get(url).mock(
+                    return_value=httpx.Response(200, content=_RSS.encode("utf-8"))
+                )
+
+        config = Config(
+            cache_enabled=False,
+            cache_ttl=300,
+            rate_limit_rpm=1000,
+            rss_feeds=feeds,
+        )
+        result = fetch_history(
+            "ETH",
+            granularity="day",
+            start="2026-01-01",
+            end="2026-01-03",
+            config=config,
+        )
+        vector = next(v for v in result.vectors if v.timestamp == "2026-01-02T00:00:00Z")
+        assert vector.source_count == 2
+        assert vector.sources == ("wayback:alpha", "wayback:beta")
+        assert {series.source for series in result.series} == {
+            "wayback:alpha",
+            "wayback:beta",
         }
 
     @pytest.mark.respx()

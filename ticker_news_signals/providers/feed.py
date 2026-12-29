@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 import feedparser
 
 from ..models import NewsArticle
-from ..utils import isoformat_utc, parse_article_date, strip_html
+from ..utils import isoformat_utc, parse_article_date, require_non_negative, strip_html
 
 if TYPE_CHECKING:
     from ..http import HttpClient
@@ -78,8 +78,7 @@ def articles_from_entries(
     rejected.
     """
     if max_results is not None:
-        if max_results < 0:
-            raise ValueError(f"max_results must be >= 0, got {max_results}")
+        max_results = require_non_negative(max_results, name="max_results")
         if max_results == 0:
             return []
     articles: list[NewsArticle] = []

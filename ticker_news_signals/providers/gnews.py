@@ -17,7 +17,7 @@ from ..capabilities import Capability
 from ..client import NewsClient
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
-from ..utils import period_for_hours
+from ..utils import period_for_hours, require_non_negative
 from .base import NewsProvider, ProviderContext
 
 #: The Google News section that carries crypto coverage (note the space — it is
@@ -41,6 +41,7 @@ class GNewsProvider(NewsProvider):
         )
 
     def fetch_news(self, asset: ResolvedTicker, *, max_results: int) -> tuple[NewsArticle, ...]:
+        max_results = require_non_negative(max_results, name="max_results")
         articles = self._client.search(asset.search_query, max_results=max_results)
         self.ctx.record(
             f"{self.name}:news",
@@ -50,6 +51,7 @@ class GNewsProvider(NewsProvider):
         return tuple(articles)
 
     def fetch_trending(self, *, max_results: int) -> tuple[NewsArticle, ...]:
+        max_results = require_non_negative(max_results, name="max_results")
         articles = self._client.search_by_topic(CRYPTO_TOPIC, max_results=max_results)
         self.ctx.record(
             f"{self.name}:trending",

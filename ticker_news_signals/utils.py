@@ -95,6 +95,13 @@ def safe_count(value: Any) -> int:
     return max(0, count)
 
 
+def require_non_negative(value: int, *, name: str) -> int:
+    """Validate a caller-supplied count/cap and return it unchanged."""
+    if value < 0:
+        raise ValueError(f"{name} must be >= 0, got {value}")
+    return value
+
+
 def normalize_ticker(ticker: str) -> str:
     """Normalise a market spelling to the signal-vector key.
 

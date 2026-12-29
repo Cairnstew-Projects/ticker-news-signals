@@ -54,6 +54,13 @@ class TestNullCache:
 
 
 class TestSQLiteCache:
+    def test_creates_missing_parent_directory(self, tmp_path) -> None:
+        path = tmp_path / "nested" / "state" / "cache.sqlite3"
+        cache = SQLiteCache(path)
+        cache.set("k", {"a": 1}, 60)
+        assert cache.get("k") == {"a": 1}
+        cache.close()
+
     def test_round_trip_and_ttl(self, tmp_path) -> None:
         path = tmp_path / "cache.sqlite3"
         cache = SQLiteCache(path)
