@@ -268,6 +268,15 @@
           "ci": "green"
         }
       ]
+    },
+    "pr-51": {
+      "attempts": [
+        {
+          "issue": 51,
+          "at": "2026-12-29T04:19:05.606469986Z",
+          "outcome": "pending"
+        }
+      ]
     }
   },
   "events": [
@@ -576,6 +585,12 @@
       "at": "2026-12-29T04:11:49.206292535Z",
       "sha": "8dffcb24e147710aafa9d165885e9868de09e3e0",
       "ci": "green"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-51",
+      "issue": 51,
+      "at": "2026-12-29T04:19:05.606469986Z"
     }
   ]
 }
