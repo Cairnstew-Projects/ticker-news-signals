@@ -287,6 +287,15 @@
           "ci": "green"
         }
       ]
+    },
+    "pr-52": {
+      "attempts": [
+        {
+          "issue": 52,
+          "at": "2026-12-30T02:23:44.030509409Z",
+          "outcome": "pending"
+        }
+      ]
     }
   },
   "events": [
@@ -619,6 +628,12 @@
       "type": "attempt",
       "fingerprint": "flow-feature",
       "at": "2026-12-30T02:18:34.098765755Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-52",
+      "issue": 52,
+      "at": "2026-12-30T02:23:44.030509409Z"
     }
   ]
 }
