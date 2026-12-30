@@ -188,6 +188,8 @@ ticker-news-signals pull --ticker BTC,ETH --report         # human report, multi
 ticker-news-signals pull --ticker SOL --markdown           # fenced markdown block
 ticker-news-signals pull --ticker ETH --metrics            # one flat JSON row (pipelines)
 ticker-news-signals pull --ticker ETH --metrics --output metrics.jsonl --append
+ticker-news-signals pull --ticker ETH --csv                # flat metrics rows as CSV
+ticker-news-signals pull --ticker ETH --csv --output metrics.csv --append
 ticker-news-signals pull --ticker ETH --json               # full envelope + data_quality
 ticker-news-signals pull --ticker ETH --quality-out q.json  # result/quality sidecar alongside NDJSON
 ticker-news-signals pull --ticker ETH --extended           # richer JSONL records
@@ -409,7 +411,9 @@ fully known instead of assuming everything in it existed at `timestamp`.
 `--json` and `fetch_result().to_dict()` return the full self-describing
 envelope: resolved identity, the extended signals, and the `data_quality`
 block. `--metrics` returns one flat scalar row per ticker with nulls for
-missing values — append rows straight into a DataFrame or a CSV.
+missing values — append rows straight into a DataFrame or a CSV. `--csv`
+emits those same flat rows as CSV (empty cells for missing values; `--append`
+omits a repeated header).
 `--quality-out PATH` writes a single ticker's full `SignalResult` (or
 `HistoryResult`) document as a sidecar, or the multi-ticker envelope, and is
 rewritten every run even when the NDJSON output is appended to.

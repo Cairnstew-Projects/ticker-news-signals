@@ -140,6 +140,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="one flat JSON metrics row per ticker (pipeline friendly)",
     )
     p.add_argument(
+        "--csv",
+        action="store_true",
+        help="flat metrics rows as CSV (implies --metrics; pipeline friendly)",
+    )
+    p.add_argument(
         "--show-errors",
         action="store_true",
         help="print tolerated errors, throttles, skips and missing fields to stderr",
@@ -311,6 +316,7 @@ def cmd_pull(args: argparse.Namespace) -> None:
     from ticker_news_signals.pipeline import fetch_result
     from ticker_news_signals.render import (
         flat_metrics,
+        metrics_csv,
         quality_block,
         render_markdown,
         render_report,
@@ -348,6 +354,15 @@ def cmd_pull(args: argparse.Namespace) -> None:
             payload = _envelope(results)
             path = write_json(payload, args.output)
             label = "signals"
+        elif args.csv:
+            from pathlib import Path
+
+            path = Path(args.output)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            include_header = not (args.append and path.is_file() and path.stat().st_size > 0)
+            with path.open("a" if args.append else "w", encoding="utf-8") as handle:
+                handle.write(metrics_csv(results, include_header=include_header))
+            label = "metrics"
         elif args.metrics:
             rows = [flat_metrics(result) for result in results]
             path = write_jsonl(args.output, rows, append=args.append)
@@ -363,6 +378,8 @@ def cmd_pull(args: argparse.Namespace) -> None:
         print("\n\n".join(render_report(result) for result in results))
     elif args.markdown:
         print("\n\n".join(render_markdown(result) for result in results))
+    elif args.csv:
+        sys.stdout.write(metrics_csv(results))
     elif args.metrics:
         for result in results:
             _emit_json(flat_metrics(result), pretty=False)
