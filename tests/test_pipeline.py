@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
+from gnews.exceptions import NetworkError
 from ticker_news_signals import pipeline
 from ticker_news_signals.client import NewsClient
 from ticker_news_signals.sentiment import score_headline
@@ -272,7 +273,7 @@ class TestClientRetry:
     def test_client_retries_transient_failure(self) -> None:
         mock_news = MagicMock()
         mock_news.get_news.side_effect = [
-            RuntimeError("connection reset"),
+            NetworkError("connection reset"),
             [_ENTRY_A],
         ]
         with (
@@ -289,7 +290,7 @@ class TestClientRetry:
         from ticker_news_signals.errors import NewsFetchError
 
         mock_news = MagicMock()
-        mock_news.get_news.side_effect = RuntimeError("connection reset")
+        mock_news.get_news.side_effect = NetworkError("connection reset")
         with (
             patch("ticker_news_signals.client.GNews", return_value=mock_news),
             patch("ticker_news_signals.client.time.sleep"),

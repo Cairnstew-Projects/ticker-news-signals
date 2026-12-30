@@ -22,7 +22,7 @@ from inspect import signature
 from typing import Any
 
 from gnews import GNews
-from gnews.exceptions import InvalidConfigError
+from gnews.exceptions import GNewsException, InvalidConfigError
 
 from .errors import NewsFetchError
 from .logging_config import log_event
@@ -159,7 +159,7 @@ class NewsClient:
                 # transient, so surface it immediately.
                 last_exc = exc
                 break
-            except Exception as exc:  # connection-level errors
+            except GNewsException as exc:  # connection-level errors
                 last_exc = exc
                 if attempt < self.retry_attempts - 1:
                     delay = self.retry_backoff * (2**attempt)

@@ -298,8 +298,6 @@ def fetch_result(
         max_results=max_results,
         period=_feed_period(base_config, lookback_hours),
     )
-    require_non_negative(config.max_results, name="max_results")
-    require_non_negative(config.social_max_results, name="social_max_results")
     asset = resolve_ticker(ticker)
     current = ensure_utc(now_utc() if now is None else now)
     cutoff = current - timedelta(hours=lookback_hours)
