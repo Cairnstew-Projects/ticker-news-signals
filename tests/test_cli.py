@@ -271,6 +271,52 @@ class TestPullWithoutNetwork:
         assert all(row[0] == "ETH_USD" for row in rows[1:])
         capsys.readouterr()
 
+    def test_csv_append_repairs_missing_newline_and_replaces_with_warning(
+        self, monkeypatch, tmp_path, capsys
+    ) -> None:
+        from ticker_news_signals.models import DataQuality, SignalResult, SignalVector
+
+        result = SignalResult(
+            ticker="ETH_USD",
+            vectors=[
+                SignalVector(
+                    ticker="ETH_USD",
+                    timestamp="2026-10-09T14:00:00Z",
+                    sentiment_score=0.42,
+                    article_count=2,
+                )
+            ],
+            data_quality=DataQuality(),
+            generated_at=datetime(2026, 10, 9, 14, 30, tzinfo=UTC),
+        )
+        monkeypatch.setattr("ticker_news_signals.pipeline.fetch_result", lambda *a, **k: result)
+        path = tmp_path / "metrics.csv"
+        append_args = [
+            "--no-log-file",
+            "pull",
+            "--ticker",
+            "ETH/USD",
+            "--csv",
+            "--output",
+            str(path),
+            "--append",
+        ]
+
+        assert cli.main(append_args) == 0
+        path.write_text(path.read_text().rstrip("\n"))
+        assert cli.main(append_args) == 0
+        rows = list(csv.reader(path.read_text().splitlines()))
+        assert len(rows) == 3
+        assert all(row[0] == "ETH_USD" for row in rows[1:])
+
+        capsys.readouterr()
+        assert cli.main([arg for arg in append_args if arg != "--append"]) == 0
+        error = capsys.readouterr().err
+        assert "REPLACED" in error
+        assert "--append" in error
+        rows = list(csv.reader(path.read_text().splitlines()))
+        assert len(rows) == 2
+
     def test_quality_out_writes_sidecar_without_changing_ndjson(
         self, monkeypatch, tmp_path, capsys
     ) -> None:

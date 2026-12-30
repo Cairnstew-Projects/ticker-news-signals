@@ -357,11 +357,23 @@ def cmd_pull(args: argparse.Namespace) -> None:
         elif args.csv:
             from pathlib import Path
 
+            from ticker_news_signals.export import _existing_records
+
             path = Path(args.output)
+            dropped, ends_clean = _existing_records(path)
+            include_header = not (args.append and dropped)
             path.parent.mkdir(parents=True, exist_ok=True)
-            include_header = not (args.append and path.is_file() and path.stat().st_size > 0)
             with path.open("a" if args.append else "w", encoding="utf-8") as handle:
+                if args.append and dropped and not ends_clean:
+                    handle.write("\n")
                 handle.write(metrics_csv(results, include_header=include_header))
+            if dropped and not args.append:
+                print(
+                    f"warning: {path} already held {dropped} record(s); this pull "
+                    f"REPLACED them with {len(results)} record(s). Pass --append to "
+                    f"keep the history.",
+                    file=sys.stderr,
+                )
             label = "metrics"
         elif args.metrics:
             rows = [flat_metrics(result) for result in results]
