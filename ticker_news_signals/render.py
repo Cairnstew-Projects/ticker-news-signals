@@ -14,6 +14,8 @@ as ``0``, so an absent measurement can never be mistaken for a real one.
 
 from __future__ import annotations
 
+import csv
+import io
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
@@ -124,6 +126,21 @@ def flat_metrics(result: SignalResult) -> dict[str, Any]:
         if divergences
         else None,
     }
+
+
+def metrics_csv(results: Iterable[SignalResult], *, include_header: bool = True) -> str:
+    """Flat metrics rows as CSV, with ``None`` rendered as an empty cell."""
+    rows = [flat_metrics(result) for result in results]
+    if not rows:
+        return ""
+    columns = list(rows[0])
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
+    if include_header:
+        writer.writeheader()
+    for row in rows:
+        writer.writerow({key: "" if row.get(key) is None else row.get(key) for key in columns})
+    return buffer.getvalue()
 
 
 # --------------------------------------------------------------------------- sections
@@ -393,6 +410,7 @@ __all__ = [
     "flat_metrics",
     "fmt_pct",
     "fmt_score",
+    "metrics_csv",
     "quality_block",
     "render_history_markdown",
     "render_history_report",
