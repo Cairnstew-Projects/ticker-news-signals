@@ -413,7 +413,8 @@ envelope: resolved identity, the extended signals, and the `data_quality`
 block. `--metrics` returns one flat scalar row per ticker with nulls for
 missing values — append rows straight into a DataFrame or a CSV. `--csv`
 emits those same flat rows as CSV (empty cells for missing values; `--append`
-omits a repeated header).
+omits a repeated header). Every output format creates missing parent
+directories for its path (`--output`, `--quality-out`).
 `--quality-out PATH` writes a single ticker's full `SignalResult` (or
 `HistoryResult`) document as a sidecar, or the multi-ticker envelope, and is
 rewritten every run even when the NDJSON output is appended to.
