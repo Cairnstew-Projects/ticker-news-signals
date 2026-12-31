@@ -17,21 +17,18 @@ from __future__ import annotations
 import csv
 import io
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from .models import SignalResult, SignalVector
+from .utils import isoformat_utc
 
 #: Rendered in place of a missing value.
 NA = "-"
 
 
 def _iso(value: datetime | None) -> str:
-    if value is None:
-        return NA
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=UTC)
-    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return NA if value is None else isoformat_utc(value)
 
 
 def _mean_nonzero(values: Iterable[float]) -> float | None:

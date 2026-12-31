@@ -13,8 +13,6 @@ are surfaced by ``error_count`` instead of being hidden.
 from __future__ import annotations
 
 import argparse
-import csv
-import io
 import json
 import sys
 import time
@@ -22,23 +20,7 @@ from typing import Any
 
 from ticker_news_signals.config import Config
 from ticker_news_signals.pipeline import fetch_result
-from ticker_news_signals.render import flat_metrics
-
-
-def to_csv(rows: list[dict[str, Any]]) -> str:
-    if not rows:
-        return ""
-    columns: list[str] = []
-    for row in rows:
-        for key in row:
-            if key not in columns:
-                columns.append(key)
-    buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=columns, extrasaction="ignore")
-    writer.writeheader()
-    for row in rows:
-        writer.writerow({k: "" if row.get(k) is None else row.get(k) for k in columns})
-    return buffer.getvalue()
+from ticker_news_signals.render import flat_metrics, metrics_csv
 
 
 def main() -> int:
@@ -51,15 +33,15 @@ def main() -> int:
     args = parser.parse_args()
 
     config = Config.from_env(sources=tuple(args.sources.split(",")) if args.sources else None)
-    rows: list[dict[str, Any]] = []
+    results = []
     for i, ticker in enumerate(args.tickers):
         if i:
             time.sleep(args.delay)
-        result = fetch_result(ticker, lookback_hours=args.hours, config=config)
-        rows.append(flat_metrics(result))
+        results.append(fetch_result(ticker, lookback_hours=args.hours, config=config))
+    rows: list[dict[str, Any]] = [flat_metrics(result) for result in results]
 
     if args.csv:
-        print(to_csv(rows), end="")
+        print(metrics_csv(results), end="")
     else:
         print(json.dumps(rows, indent=2, default=str))
 

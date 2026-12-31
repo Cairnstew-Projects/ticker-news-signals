@@ -14,10 +14,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .utils import normalize_ticker
-
-#: Separators accepted in a user ticker; everything after the first is dropped.
-_SEPARATORS = ("/", "-", ":", "_")
+from .utils import base_symbol, normalize_ticker
 
 #: Curated symbol -> canonical name (and optional aliases) map for the majors.
 #: A missing symbol simply resolves to its bare base; that is not an error.
@@ -133,15 +130,6 @@ def _dedupe_terms(terms: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(out)
 
 
-#: Strip a query down to the base symbol; kept in sync with :mod:`utils`.
-def _extract_base(ticker: str) -> str:
-    text = ticker.strip()
-    for sep in _SEPARATORS:
-        if sep in text:
-            text = text.split(sep, 1)[0]
-    return text.strip().upper()
-
-
 def resolve_ticker(
     ticker: str, *, symbols: dict[str, tuple[str, tuple[str, ...]]] | None = None
 ) -> ResolvedTicker:
@@ -153,7 +141,7 @@ def resolve_ticker(
     if not ticker.strip():
         raise ValueError("ticker must not be empty")
     table = SYMBOLS if symbols is None else symbols
-    base = _extract_base(ticker)
+    base = base_symbol(ticker)
     symbol = normalize_ticker(ticker)
     entry = table.get(base)
     if entry is None:

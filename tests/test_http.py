@@ -252,3 +252,26 @@ class TestCircuitBreaker:
         assert view_a.is_throttled
         assert not view_b.is_throttled
         parent.close()
+
+    @pytest.mark.respx()
+    def test_retry_does_not_clear_a_newer_breaker(self, respx_mock, monkeypatch) -> None:
+        """A woken retry must not erase a cooldown opened concurrently."""
+        respx_mock.get(URL).mock(
+            side_effect=[httpx.Response(503), httpx.Response(200, json={"ok": True})]
+        )
+        client = _client()
+
+        def _sleep_then_trip(_delay: float) -> None:
+            client._open_breaker(time.monotonic() + 100)
+
+        monkeypatch.setattr("ticker_news_signals.http.time.sleep", _sleep_then_trip)
+        assert client.get_json(URL) == {"ok": True}
+        assert client.is_throttled
+        client.close()
+
+    def test_expired_breaker_is_cleared(self) -> None:
+        client = _client()
+        client._blocked_until = time.monotonic() - 1
+        client._clear_expired_breaker()
+        assert not client.is_throttled
+        client.close()
