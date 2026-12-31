@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 
 import pytest
-from ticker_news_signals.export import write_jsonl
+from ticker_news_signals.export import write_json, write_jsonl
 
 # Two records so `lines_before` is 2 and the *second* record can also be
 # checked: a truncate-and-rewrite to the same length is the failure a count
@@ -85,6 +85,13 @@ def test_append_creates_the_file_when_absent(tmp_path: Path) -> None:
     out = tmp_path / "fresh.jsonl"
     write_jsonl(out, [_record(5)], append=True)
     assert len(_lines(out)) == 1
+
+
+def test_write_json_creates_missing_parent_directories(tmp_path: Path) -> None:
+    out = tmp_path / "nested" / "reports" / "result.json"
+    path = write_json({"schema": "test"}, out)
+    assert path == out
+    assert json.loads(out.read_text(encoding="utf-8")) == {"schema": "test"}
 
 
 def test_replace_is_loud_on_stderr(tmp_path: Path, capsys) -> None:

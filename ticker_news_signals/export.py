@@ -157,7 +157,9 @@ def dumps(document: dict[str, Any], *, pretty: bool = False, sort_keys: bool = T
 def write_json(document: dict[str, Any], path: str | Path) -> Path:
     """Write a document (usually an envelope from :func:`extract_envelope`) to ``path``."""
     path = Path(path)
-    path.write_text(dumps(document, pretty=True) + "\n", encoding="utf-8")
+    text = dumps(document, pretty=True) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
     return path
 
 
