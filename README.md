@@ -242,7 +242,10 @@ captured copies of the configured RSS feeds (the Wayback Machine): `CDX`
 lists the captures, the nearest one per bucket is replayed with `id_`, and the
 archived feed bytes go through the same RSS parser and scoring as a live pull.
 No API key; the entanglement with the live pipeline is deliberate — same
-providers, same reconciliation, same sentiment backends. `--output` writes the
+providers, same reconciliation, same sentiment backends. `--sentiment` selects
+the scoring backend (`vader`, `lexicon`, or `ensemble`), and `--sources`
+restricts the run to named history-capable sources (see
+`ticker-news-signals sources`). `--output` writes the
 reconstructed vectors as NDJSON (`--extended` adds the derived fields and
 `published_at`, the latest article publication time in the bucket), or the
 full envelope with `--json`; `--markdown` renders the same bucket table and
@@ -456,6 +459,7 @@ See [`.env.example`](.env.example) for the full list. The important ones:
 | `TNS_SENTIMENT` | `vader` | sentiment backend (`vader`, `lexicon`, `ensemble`; plus `cryptobert` with `[ml]`) |
 | `TNS_CRYPTOPANIC_TOKEN` | — | enables the CryptoPanic provider |
 | `TNS_GTRENDS` | — | `1` enables the keyless Google Trends provider (region from `TNS_COUNTRY`) |
+| `TNS_MAX_RESULTS` | `100` | per-source result ceiling (`--max-results` overrides) |
 | `TNS_RSS_FEEDS` | curated set | `name=url` feeds for the rss provider |
 | `TNS_LOOKBACK_HOURS` | `1` | default aggregation window (`--lookback-hours` overrides) |
 | `TNS_NOVELTY_MINUTES` | `15` | age that marks an hour as novel |
@@ -601,6 +605,7 @@ through.
 ticker_news_signals/
     __init__.py      # public API surface
     cli.py           # pull / history / sources / cache / version commands
+    capabilities.py  # provider capability enum (news, trending, social, history)
     client.py        # GNews backend wrapper (retry, normalisation)
     config.py        # env-driven immutable Config (+ FeedSpec)
     errors.py        # exception hierarchy (RateLimitExceeded carries structured detail)
