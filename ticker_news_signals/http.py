@@ -253,11 +253,17 @@ class HttpClient:
 
     @property
     def is_throttled(self) -> bool:
-        return time.monotonic() < self._blocked_until
+        with self._lock:
+            return time.monotonic() < self._blocked_until
 
     def _open_breaker(self, until: float) -> None:
         with self._lock:
             self._blocked_until = max(self._blocked_until, until)
+
+    def _clear_expired_breaker(self) -> None:
+        with self._lock:
+            if self._blocked_until <= time.monotonic():
+                self._blocked_until = 0.0
 
     # -- request surface -----------------------------------------------------
 
@@ -325,7 +331,7 @@ class HttpClient:
 
             assert delay is not None  # every path above sets it or raises
             time.sleep(delay)
-            self._blocked_until = 0.0  # cooldown elapsed; let traffic resume
+            self._clear_expired_breaker()  # cooldown elapsed; let traffic resume
         assert last_exc is not None  # pragma: no cover - loop always sets or raises
         raise last_exc
 

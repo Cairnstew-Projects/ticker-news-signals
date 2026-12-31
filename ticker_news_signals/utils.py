@@ -111,13 +111,20 @@ def normalize_ticker(ticker: str) -> str:
     return ticker.strip().upper().replace("/", "_").replace("-", "_").replace(":", "_")
 
 
+_BASE_SEPARATORS = ("/", "-", ":", "_")
+
+
 def base_symbol(ticker: str) -> str:
     """Return the base asset of a ticker for use as a search query.
 
-    ``ETH/USD`` -> ``ETH``; ``BTC-USD`` -> ``BTC``; a bare ``ETH`` passes
-    through unchanged.
+    ``ETH/USD`` -> ``ETH``; ``BTC-USD`` -> ``BTC``; ``ETH:USD`` -> ``ETH``;
+    a bare ``ETH`` passes through unchanged.
     """
-    return ticker.strip().upper().split("/", 1)[0].split("-", 1)[0]
+    text = ticker.strip()
+    for separator in _BASE_SEPARATORS:
+        if separator in text:
+            text = text.split(separator, 1)[0]
+    return text.strip().upper()
 
 
 def period_for_hours(hours: int) -> str:

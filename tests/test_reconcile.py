@@ -80,6 +80,12 @@ class TestResolve:
             assert asset.symbol == symbol
         assert resolve_ticker("ETH").symbol == "ETH"  # no quote -> bare key
 
+    def test_base_symbol_uses_all_ticker_separators(self) -> None:
+        from ticker_news_signals.utils import base_symbol
+
+        for ticker in ("ETH/USD", "eth-usd", "ETH:USD", "ETH_USD", "ETH"):
+            assert base_symbol(ticker) == "ETH"
+
     def test_known_symbol_gains_name_and_terms(self) -> None:
         asset = resolve_ticker("BTC")
         assert asset.name == "Bitcoin"

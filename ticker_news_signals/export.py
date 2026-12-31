@@ -179,15 +179,12 @@ def _existing_records(path: Path) -> tuple[int, bool]:
         return 0, True
     lines = 0
     last_byte = b""
-    try:
-        # Count newlines in fixed-size chunks: an append log may grow without
-        # bound, so never read the whole file just to warn about replacing it.
-        with path.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(64 * 1024), b""):
-                lines += chunk.count(b"\n")
-                last_byte = chunk[-1:]
-    except OSError:  # unreadable: treat as empty rather than lose the write
-        return 0, True
+    # Count newlines in fixed-size chunks: an append log may grow without
+    # bound, so never read the whole file just to warn about replacing it.
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(64 * 1024), b""):
+            lines += chunk.count(b"\n")
+            last_byte = chunk[-1:]
     if not last_byte:
         return 0, True
     if last_byte != b"\n":

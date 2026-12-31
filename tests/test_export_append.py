@@ -156,6 +156,23 @@ def test_failed_serialization_does_not_replace_existing_file(tmp_path: Path) -> 
     assert out.read_bytes() == before
 
 
+def test_unreadable_existing_file_is_not_silently_replaced(tmp_path, monkeypatch) -> None:
+    out = tmp_path / "news.jsonl"
+    write_jsonl(out, [_record(1), _record(2, sentinel=True)])
+    before = out.read_bytes()
+    real_open = Path.open
+
+    def _deny_read(self, *args, **kwargs):
+        if self == out and args and args[0] == "rb":
+            raise PermissionError("existing output is unreadable")
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", _deny_read)
+    with pytest.raises(PermissionError):
+        write_jsonl(out, [_record(3)])
+    assert out.read_bytes() == before
+
+
 def test_cli_accepts_append_and_defaults_off() -> None:
     """The flag exists, defaults to False, and the parser wires it through.
 
