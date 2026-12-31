@@ -351,6 +351,15 @@
           "outcome": "pending"
         }
       ]
+    },
+    "pr-56": {
+      "attempts": [
+        {
+          "issue": 56,
+          "at": "2026-12-31T02:10:26.45969243Z",
+          "outcome": "pending"
+        }
+      ]
     }
   },
   "events": [
@@ -758,6 +767,12 @@
       "at": "2026-12-31T02:09:28.382958517Z",
       "sha": "49ebd0bb697f126e24301ff14af66c8c90832a99",
       "ci": "green"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-56",
+      "issue": 56,
+      "at": "2026-12-31T02:10:26.45969243Z"
     }
   ]
 }
