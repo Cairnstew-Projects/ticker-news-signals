@@ -209,6 +209,8 @@ ticker-news-signals history --ticker ETH --from 2026-01-01 --to 2026-01-07 --sen
 ticker-news-signals sources                                # providers + availability + rpm
 ticker-news-signals sources --json                         # same, as a JSON document
 ticker-news-signals cache stats [PATH]                       # disk-cache size / bounds (prune, clear, vacuum)
+ticker-news-signals resolve --ticker ETH/USD                  # normalized symbol, name and match terms
+ticker-news-signals resolve --ticker ETH/USD --json           # same, as a JSON document
 ticker-news-signals version
 ```
 
@@ -485,7 +487,9 @@ Tickers are normalised to a base asset (`ETH/USD`, `eth-usd`, `ETH:USD` and
 human name and search terms (`BTC` → `Bitcoin`, `BCH` → `Bitcoin Cash`, …).
 Unknown symbols resolve to their bare base — that is not an error, the RSS
 filter just falls back to the symbol itself. `resolve_ticker()` /
-`ResolvedTicker` are public.
+`ResolvedTicker` are public, and `ticker-news-signals resolve --ticker ETH/USD`
+prints the normalized symbol, human name and whole-word match terms (or the
+same as JSON with `--json`).
 
 ## Extending — adding a source
 

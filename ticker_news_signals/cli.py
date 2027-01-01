@@ -262,6 +262,15 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--path", default=None, help="cache file (default: TNS_CACHE_PATH env)")
     p.set_defaults(func=cmd_cache)
 
+    p = sub.add_parser("resolve", help="show how tickers resolve to symbols, names and match terms")
+    p.add_argument(
+        "--ticker",
+        required=True,
+        help="ticker to resolve, e.g. ETH/USD (comma-separate for several)",
+    )
+    p.add_argument("--json", action="store_true", help="emit resolved tickers as a JSON document")
+    p.set_defaults(func=cmd_resolve)
+
     p = sub.add_parser("version", help="print the package version")
     p.set_defaults(func=cmd_version)
 
@@ -643,6 +652,39 @@ def cmd_cache(args: argparse.Namespace) -> None:
             )
     finally:
         cache.close()
+
+
+def cmd_resolve(args: argparse.Namespace) -> None:
+    from ticker_news_signals.render import table
+    from ticker_news_signals.resolve import resolve_ticker
+
+    tickers = _tickers(args)
+    if not tickers:
+        raise ValueError("--ticker must name at least one ticker")
+    resolved = [resolve_ticker(ticker) for ticker in tickers]
+    if args.json:
+        _emit_json(
+            {
+                "tickers": [
+                    {
+                        "query": item.query,
+                        "ticker": item.symbol,
+                        "base": item.base,
+                        "name": item.name,
+                        "search_query": item.search_query,
+                        "terms": list(item.terms),
+                    }
+                    for item in resolved
+                ]
+            },
+            pretty=True,
+        )
+        return
+    rows = [
+        [item.query, item.symbol, item.base, item.name or "-", ", ".join(item.terms)]
+        for item in resolved
+    ]
+    print(table(["query", "ticker", "base", "name", "terms"], rows))
 
 
 def cmd_version(args: argparse.Namespace) -> None:
