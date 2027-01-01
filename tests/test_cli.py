@@ -1072,6 +1072,38 @@ class TestHistoryOutput:
         assert not path.exists()
 
 
+class TestResolveCommand:
+    def test_prints_resolved_symbol_name_and_terms(self, capsys) -> None:
+        exit_code = cli.main(["--no-log-file", "resolve", "--ticker", "ETH/USD"])
+        assert exit_code == 0
+        out = capsys.readouterr().out
+        assert "ETH_USD" in out
+        assert "Ethereum" in out
+        assert "ethereum" in out
+
+    def test_json_lists_resolved_tickers(self, capsys) -> None:
+        exit_code = cli.main(["--no-log-file", "resolve", "--ticker", "eth-usd,UNKNOWN", "--json"])
+        assert exit_code == 0
+        payload = json.loads(capsys.readouterr().out)
+        eth, unknown = payload["tickers"]
+        assert eth == {
+            "query": "eth-usd",
+            "ticker": "ETH_USD",
+            "base": "ETH",
+            "name": "Ethereum",
+            "search_query": "Ethereum",
+            "terms": ["eth", "ethereum", "ether"],
+        }
+        assert unknown["ticker"] == "UNKNOWN"
+        assert unknown["name"] is None
+        assert unknown["terms"] == ["unknown"]
+
+    def test_empty_ticker_is_rejected(self, capsys) -> None:
+        exit_code = cli.main(["--no-log-file", "resolve", "--ticker", " , "])
+        assert exit_code == 1
+        assert "--ticker" in capsys.readouterr().err
+
+
 class TestVersion:
     def test_version_prints(self, capsys) -> None:
         from ticker_news_signals import __version__
