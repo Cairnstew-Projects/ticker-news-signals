@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import json
 
-from ticker_news_signals.cache import CacheLimits, MemoryCache, NullCache, SQLiteCache
+from ticker_news_signals.cache import (
+    CacheLimits,
+    MemoryCache,
+    NullCache,
+    SQLiteCache,
+    build_cache,
+)
+from ticker_news_signals.config import Config
 
 
 class TestMemoryCache:
@@ -176,3 +183,21 @@ class TestSQLiteCache:
         assert cache.get("broken") is None
         assert len(cache) == 0
         cache.close()
+
+
+class TestBuildCache:
+    def test_disabled_with_path_returns_null_cache_and_creates_no_file(self, tmp_path) -> None:
+        path = tmp_path / "cache.sqlite3"
+        cache = build_cache(Config(cache_enabled=False, cache_path=path))
+        assert isinstance(cache, NullCache)
+        assert not path.exists()
+
+    def test_enabled_with_path_returns_sqlite_cache(self, tmp_path) -> None:
+        cache = build_cache(Config(cache_path=tmp_path / "cache.sqlite3"))
+        try:
+            assert isinstance(cache, SQLiteCache)
+        finally:
+            cache.close()
+
+    def test_enabled_without_path_returns_memory_cache(self) -> None:
+        assert isinstance(build_cache(Config()), MemoryCache)
