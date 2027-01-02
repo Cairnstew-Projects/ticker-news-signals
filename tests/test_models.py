@@ -131,6 +131,12 @@ class TestNewsArticle:
         assert data["published_date"] == "2 hours ago"
         json.dumps(data)
 
+    def test_out_of_range_iso_date_is_treated_as_unparsable(self) -> None:
+        article = NewsArticle(
+            title="T", published_date="9999-12-31T23:59:59-05:00", url="https://example.com/3"
+        )
+        assert article.published_dt is None
+
     def test_to_dict_is_json_safe(self) -> None:
         article = NewsArticle.from_gnews(
             {
@@ -180,6 +186,12 @@ class TestSocialPost:
         post = SocialPost(platform="stocktwits", posted_at="Sat, 29 Nov 2026 09:41:02 +0000")
         assert post.posted_dt is not None
         assert post.posted_dt.tzinfo is not None
+
+
+class TestTimestampParsing:
+    def test_generated_at_offset_is_normalised_to_utc(self) -> None:
+        result = SignalResult.from_dict({"generated_at": "2026-01-01T00:00:00+05:00"})
+        assert result.generated_at == datetime(2025, 12, 31, 19, tzinfo=UTC)
 
 
 class TestSocialSignalVector:

@@ -68,6 +68,12 @@ class TestResolve:
         with pytest.raises(ValueError, match="empty"):
             resolve_ticker("   ")
 
+    def test_separator_only_ticker_is_rejected(self) -> None:
+        import pytest
+
+        with pytest.raises(ValueError, match="base symbol"):
+            resolve_ticker(" / ")
+
     def test_normalises_pair_spellings(self) -> None:
         expected: dict[str, str] = {
             "ETH/USD": "ETH_USD",

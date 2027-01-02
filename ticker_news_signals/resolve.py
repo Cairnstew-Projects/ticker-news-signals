@@ -142,6 +142,8 @@ def resolve_ticker(
         raise ValueError("ticker must not be empty")
     table = SYMBOLS if symbols is None else symbols
     base = base_symbol(ticker)
+    if not base:
+        raise ValueError("ticker must contain a base symbol")
     symbol = normalize_ticker(ticker)
     entry = table.get(base)
     if entry is None:

@@ -65,6 +65,20 @@ class TestWaybackProvider:
         assert Capability.HISTORY in WaybackProvider.supports
         assert Capability.NEWS not in WaybackProvider.supports
 
+    def test_rejects_unknown_granularity(self) -> None:
+        http = HttpClient(config=Config(cache_enabled=False))
+        provider = WaybackProvider(_ctx(Config(cache_enabled=False), http))
+        try:
+            with pytest.raises(ValueError, match="granularity"):
+                provider.fetch_history(
+                    ASSET,
+                    start="2026-01-01T00:00:00Z",
+                    end="2026-01-03T00:00:00Z",
+                    granularity="week",
+                )
+        finally:
+            http.close()
+
     @pytest.mark.respx()
     def test_fetch_history_reconstructs_from_archived_feed(self, respx_mock) -> None:
         """CDX lists captures; the nearest one per day is fetched and parsed."""
@@ -202,6 +216,18 @@ class TestHistoryRunner:
                 end="2200-01-01",
                 config=config,
             )
+
+    def test_accepts_offset_bounds_as_utc(self) -> None:
+        result = fetch_history(
+            "ETH",
+            granularity="day",
+            start="2026-01-01T00:00:00+05:00",
+            end="2026-01-03T00:00:00+05:00",
+            config=Config(cache_enabled=False),
+            providers=(),
+        )
+        assert result.start == datetime(2025, 12, 31, 19, tzinfo=UTC)
+        assert result.end == datetime(2026, 1, 2, 19, tzinfo=UTC)
 
     @pytest.mark.respx()
     def test_fetch_history_builds_vectors_and_series(self, respx_mock) -> None:

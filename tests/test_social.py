@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime, timedelta
 
 from ticker_news_signals.config import Config
@@ -76,6 +77,12 @@ class TestWeighting:
         quiet = _post("Bitcoin", likes=0)
         loud = _post("Bitcoin", likes=10_000, reposts=2_000, replies=1_000)
         assert post_weight(loud) > post_weight(quiet) == 1.0
+
+    def test_engagement_weight_handles_hostile_huge_count(self) -> None:
+        huge = _post("Bitcoin", likes=10**400)
+        weight = post_weight(huge)
+        assert math.isfinite(weight)
+        assert weight > 1.0
 
     def test_author_cap_keeps_highest_engagement(self) -> None:
         posts = [
