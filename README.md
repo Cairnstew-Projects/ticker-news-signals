@@ -448,6 +448,8 @@ empty hours; every article time is snapped with `floor_to_hour()`.
 - **TTL cache** — MemoryCache by default, SQLiteCache when
   `TNS_CACHE_PATH` is set (single file, git-trackable, bounded by entries and
   bytes, deterministic JSON bytes, `cache stats/prune/vacuum` to manage).
+  `--no-cache` / `TNS_CACHE_ENABLED=0` disables caching outright, including a
+  configured `TNS_CACHE_PATH`.
 
 ## Configuration
 

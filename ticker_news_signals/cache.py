@@ -372,6 +372,8 @@ class SQLiteCache:
 
 def build_cache(config: Config) -> Cache:
     """Select the cache implementation the config asks for."""
+    if not config.cache_enabled:
+        return NullCache()
     if config.cache_path is not None:
         return SQLiteCache(
             config.cache_path,
@@ -380,14 +382,12 @@ def build_cache(config: Config) -> Cache:
                 max_bytes=config.cache_max_bytes,
             ),
         )
-    if config.cache_enabled:
-        return MemoryCache(
-            CacheLimits(
-                max_entries=config.cache_max_entries,
-                max_bytes=config.cache_max_bytes,
-            )
+    return MemoryCache(
+        CacheLimits(
+            max_entries=config.cache_max_entries,
+            max_bytes=config.cache_max_bytes,
         )
-    return NullCache()
+    )
 
 
 __all__ = [

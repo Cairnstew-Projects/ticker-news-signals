@@ -138,6 +138,14 @@ class TestCacheCommand:
 
 
 class TestPullWithoutNetwork:
+    def test_no_cache_disables_configured_disk_cache(self, monkeypatch, tmp_path) -> None:
+        from ticker_news_signals.cache import NullCache, build_cache
+
+        monkeypatch.setenv("TNS_CACHE_PATH", str(tmp_path / "cache.sqlite3"))
+        args = _build_parser().parse_args(["pull", "--ticker", "ETH", "--no-cache"])
+        config = cli._config_from_args(args)
+        assert isinstance(build_cache(config), NullCache)
+
     def test_metrics_output_writes_flat_rows(self, monkeypatch, tmp_path, capsys) -> None:
         """--metrics with --output writes flat metrics rows, not canonical vectors."""
         from ticker_news_signals.models import (
