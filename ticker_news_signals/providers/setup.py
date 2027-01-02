@@ -8,13 +8,13 @@ the two orchestrators in sync.
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from ..cache import Cache
 from ..config import Config
 from ..http import HttpClient, RateLimiter
+from ..logging_config import log_event
 from ..models import SkippedSource, SourceErrorRecord
 from ..redaction import redact_sensitive
 from .base import NewsProvider, ProviderContext
@@ -116,9 +116,17 @@ def setup_providers(
 
 def close_providers(instances: dict[str, NewsProvider]) -> None:
     """Close every provider, never letting one teardown mask a result."""
-    for provider in instances.values():
-        with contextlib.suppress(Exception):
+    for name, provider in instances.items():
+        try:
             provider.close()
+        except Exception as exc:  # teardown must not mask the fetch result
+            log_event(
+                "ticker_news_signals.providers",
+                "provider close failed",
+                level="WARNING",
+                provider=name,
+                error=redact_sensitive(str(exc) or repr(exc)),
+            )
 
 
 __all__ = ["ProviderSet", "ProviderSetup", "close_providers", "setup_provider", "setup_providers"]

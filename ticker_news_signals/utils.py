@@ -60,9 +60,40 @@ def isoformat_utc(dt: datetime) -> str:
 
 def iso_to_dt(iso: str) -> datetime:
     """Parse a ``YYYY-MM-DDTHH:MM:SSZ`` / ISO 8601 string into an aware UTC datetime."""
-    text = iso.rstrip("Z")
-    dt = datetime.fromisoformat(text)
-    return ensure_utc(dt)
+    if not isinstance(iso, str):
+        raise TypeError(f"ISO datetime must be a string, got {type(iso).__name__}")
+    text = iso.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(f"invalid ISO datetime {iso!r}") from exc
+    try:
+        return ensure_utc(dt)
+    except (OverflowError, OSError, ValueError) as exc:
+        raise ValueError(f"ISO datetime out of range {iso!r}") from exc
+
+
+def coerce_utc(value: Any) -> datetime | None:
+    """Coerce a datetime, ISO-8601 string, or epoch seconds to aware UTC."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        try:
+            return ensure_utc(value)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ValueError(f"cannot interpret datetime {value!r}") from exc
+    if isinstance(value, str):
+        return iso_to_dt(value)
+    if isinstance(value, bool):
+        raise ValueError(f"cannot interpret datetime {value!r}")
+    if isinstance(value, (int, float)):
+        try:
+            return datetime.fromtimestamp(float(value), tz=UTC)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ValueError(f"cannot interpret datetime {value!r}") from exc
+    raise ValueError(f"cannot interpret datetime {value!r}")
 
 
 def parse_article_date(text: str | None) -> datetime | None:
@@ -81,7 +112,10 @@ def parse_article_date(text: str | None) -> datetime | None:
             dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
         except (TypeError, ValueError):
             return None
-    return ensure_utc(dt)
+    try:
+        return ensure_utc(dt)
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 def safe_count(value: Any) -> int:

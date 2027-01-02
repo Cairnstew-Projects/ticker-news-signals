@@ -39,6 +39,7 @@ import json as _json
 import sys
 
 from ticker_news_signals import __version__
+from ticker_news_signals.redaction import redact_sensitive
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -718,7 +719,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         args.func(args)
     except Exception as exc:  # surface friendly errors
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {redact_sensitive(str(exc))}", file=sys.stderr)
         return 1
     return 0
 

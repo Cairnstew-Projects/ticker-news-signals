@@ -1119,6 +1119,25 @@ class TestVersion:
         assert cli.main(["--no-log-file", "version"]) == 0
         assert __version__ in capsys.readouterr().out
 
+    def test_error_output_redacts_secrets(self, monkeypatch, capsys) -> None:
+        from types import SimpleNamespace
+
+        import ticker_news_signals.logging_config as logging_config
+
+        class _Parser:
+            def parse_args(self, _argv):
+                def _fail(_args):
+                    raise RuntimeError("boom: https://api.example/?auth_token=SECRET123")
+
+                return SimpleNamespace(verbose=False, no_log_file=True, log_file=None, func=_fail)
+
+        monkeypatch.setattr(logging_config, "setup_logging", lambda **_kwargs: None)
+        monkeypatch.setattr(cli, "_build_parser", lambda: _Parser())
+        assert cli.main(["sources"]) == 1
+        err = capsys.readouterr().err
+        assert "SECRET123" not in err
+        assert "[REDACTED]" in err
+
 
 class TestSocialFlags:
     def test_social_flags_parse(self) -> None:

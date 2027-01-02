@@ -42,7 +42,7 @@ from ..capabilities import Capability
 from ..config import Config, FeedSpec
 from ..models import NewsArticle
 from ..resolve import ResolvedTicker
-from ..utils import MAX_HISTORY_BUCKETS
+from ..utils import MAX_HISTORY_BUCKETS, coerce_utc, isoformat_utc
 from .base import NewsProvider
 from .feed import articles_from_entries, read_feed
 
@@ -96,21 +96,10 @@ class WaybackProvider(NewsProvider):
         self, asset: ResolvedTicker, *, start, end, granularity: str = "day"
     ) -> tuple[NewsArticle, ...]:
         """Reconstruct headlines for *asset* from archived snapshots of each feed."""
-        from datetime import datetime
-
-        from ..utils import ensure_utc, iso_to_dt
-
-        def _coerce(value: Any):
-            if value is None or isinstance(value, datetime):
-                return value
-            if isinstance(value, str):
-                return iso_to_dt(value)
-            return value
-
-        raw_start = _coerce(start)
-        raw_end = _coerce(end)
-        start = ensure_utc(raw_start) if raw_start is not None else None
-        end = ensure_utc(raw_end) if raw_end is not None else None
+        if granularity not in _GRANULARITY_SECONDS:
+            raise ValueError(f"unknown granularity {granularity!r}; use 'hour' or 'day'")
+        start = coerce_utc(start)
+        end = coerce_utc(end)
         out: list[NewsArticle] = []
         for feed in self.ctx.config.rss_feeds:
             try:
@@ -225,8 +214,6 @@ class WaybackProvider(NewsProvider):
     def _read_snapshot(
         self, feed: FeedSpec, snapshot: datetime, *, asset: ResolvedTicker
     ) -> list[NewsArticle]:
-        from ..utils import isoformat_utc
-
         ts = _fmt_wb_ts(snapshot)
         url = WB_BASE.format(ts=ts, modifier="id_", url=feed.url)
         cache_key = f"wb-snap:{_url_key(feed.url)}:{ts}"

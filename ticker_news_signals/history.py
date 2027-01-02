@@ -47,9 +47,9 @@ from .resolve import ResolvedTicker, resolve_ticker
 from .sentiment import score_batch
 from .utils import (
     MAX_HISTORY_BUCKETS,
+    coerce_utc,
     ensure_utc,
     floor_to_hour,
-    iso_to_dt,
     isoformat_utc,
     now_utc,
     unescape_text,
@@ -59,22 +59,6 @@ from .utils import (
 #: Internet Archive's captured RSS feeds; it is the only keyless archived
 #: headline source shipping today.
 HISTORY_PROVIDERS: tuple[type[NewsProvider], ...] = (WaybackProvider,)
-
-
-def _as_dt(value) -> datetime | None:
-    """Coerce a datetime or ISO-8601 string (or epoch) to aware UTC, or ``None``."""
-    if value is None:
-        return None
-    if isinstance(value, datetime):
-        return ensure_utc(value)
-    if isinstance(value, str):
-        return iso_to_dt(value)
-    if isinstance(value, (int, float)):
-        try:
-            return datetime.fromtimestamp(float(value), tz=UTC)
-        except (OverflowError, OSError, ValueError) as exc:
-            raise ValueError(f"cannot interpret history bound {value!r}") from exc
-    raise ValueError(f"cannot interpret history bound {value!r}")
 
 
 def _bucket_start(moment: datetime, granularity: str) -> datetime:
@@ -124,11 +108,11 @@ class HistoryRunner:
         request = HistoryRequest(
             ticker=asset.symbol,
             granularity=granularity,
-            start=_as_dt(start),
-            end=_as_dt(end),
+            start=coerce_utc(start),
+            end=coerce_utc(end),
         )
-        now_val = _as_dt(now) if now is not None else now_utc()
-        assert now_val is not None  # _as_dt(None) unreachable above
+        now_val = coerce_utc(now) if now is not None else now_utc()
+        assert now_val is not None  # coerce_utc(None) unreachable above
         started = ensure_utc(now_val)
 
         _bucket_start(started, request.granularity)  # validate granularity up front

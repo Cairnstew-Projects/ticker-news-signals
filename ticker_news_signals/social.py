@@ -78,7 +78,15 @@ def post_weight(post: SocialPost) -> float:
     letting volume and reach move the bucket. Every post keeps a floor weight
     of 1.0 so low-engagement chatter still contributes.
     """
-    return 1.0 + math.log1p(max(0, post.engagement))
+    engagement = max(0, post.engagement)
+    try:
+        return 1.0 + math.log1p(engagement)
+    except OverflowError:
+        # Hostile engagement counts can exceed float range; log the integer
+        # exactly enough via its top bits instead of crashing aggregation.
+        shift = max(0, engagement.bit_length() - 53)
+        mantissa = engagement >> shift
+        return 1.0 + math.log(mantissa) + shift * math.log(2)
 
 
 def cap_per_author(posts: Iterable[SocialPost], *, limit: int) -> list[SocialPost]:
